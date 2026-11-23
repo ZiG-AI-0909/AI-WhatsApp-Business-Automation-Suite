@@ -1,6 +1,6 @@
 // =============================================================
 // Smoke test — Team & access (super admin gives areas by registered email;
-// everyone works on one company workspace). Mounts the real auth
+// company employees use the configured workspace). Mounts the real auth
 // middleware, team / KYC / technician routers and the area checks the way
 // server.js does, with stand-in handlers for the heavy WhatsApp routes,
 // against the in-memory Supabase fake. Never boots server.js; it reads
@@ -83,12 +83,12 @@ async function main() {
         try { await fn(); results.push(`ok   ${label}`); } catch (error) { results.push(`FAIL ${label}`); console.log(results.join('\n')); throw error; }
     };
 
-    await check('server.js: every signed-in route group checks an area (or is meant for everyone)', async () => {
+        await check('server.js: every signed-in route group checks an area (or is meant for everyone)', async () => {
         const source = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'server.js'), 'utf8');
         const mounts = [...source.matchAll(/^app\.use\('([^']+)',\s*requireAuth,([^\n]*)/gm)].map((match) => ({ path: match[1], rest: match[2] }));
         assert.ok(mounts.length >= 20, `found ${mounts.length} mounts`);
         // Areas checked inside the router, or open to every signed-in account on purpose.
-        const inRouter = new Set(['/api/kyc', '/api/technicians', '/api/storage', '/api/workspaces', '/api/team', '/api/billing']); // billing: everyone pays; admin routes check super admin
+            const inRouter = new Set(['/api/kyc', '/api/technicians', '/api/storage', '/api/workspaces', '/api/team']);
         for (const mount of mounts) {
             if (inRouter.has(mount.path)) continue;
             if (mount.path === '/api' && /^\s*\(req, res\) => \{\s*$/.test(mount.rest)) continue; // the final 404 catch-all
@@ -108,17 +108,13 @@ async function main() {
     };
 
     try {
-        await check('before SUPER_ADMIN_EMAILS: behaves as today (own data, every area, KYC areas = KYC staff list)', async () => {
+        await check('before SUPER_ADMIN_EMAILS: fail closed until team access is configured', async () => {
             const me = await call('GET', '/team/me', 'nobody');
             assert.equal(me.status, 200);
-            assert.equal(me.data.enforced, false);
-            assert.deepEqual(me.data.permissions, ['whatsapp', 'documents', 'proforma', 'ask_ai', 'settings']);
-            assert.deepEqual((await call('GET', '/contacts', 'nobody')).data, { owner: ID.nobody, shared: false });
-            assert.equal((await call('GET', '/technicians', 'nobody')).status, 403, 'not on the KYC staff list');
-            assert.equal((await call('GET', '/technicians', 'tech')).status, 200, 'KYC staff');
-            assert.deepEqual((await call('GET', '/team/me', 'tech')).data.permissions, ['whatsapp', 'documents', 'proforma', 'ask_ai', 'vendor_kyc', 'technicians', 'storage', 'settings']);
-            const shared = await call('GET', '/contacts', 'docs', { headers: { 'X-Data-Owner': ID.owner2 } });
-            assert.deepEqual(shared.data, { owner: ID.owner2, shared: true }, 'shared workspaces still work');
+            assert.equal(me.data.enforced, true);
+            assert.deepEqual(me.data.permissions, []);
+            assert.equal((await call('GET', '/contacts', 'nobody')).status, 403);
+            assert.equal((await call('GET', '/technicians', 'tech')).status, 403, 'KYC staff list does not grant company access');
             assert.equal((await call('GET', '/team', 'tech')).status, 403, 'no super admins yet');
         });
 
@@ -127,7 +123,7 @@ async function main() {
 
         await check('on: no row = no access anywhere; own (empty) data', async () => {
             const me = await call('GET', '/team/me', 'nobody');
-            assert.deepEqual(me.data, { enforced: true, super_admin: false, customer: false, personal_workspace: false, permissions: [], email: EMAIL.nobody, company_email: null });
+            assert.deepEqual(me.data, { enforced: true, super_admin: false, personal_workspace: false, permissions: [], email: EMAIL.nobody, company_email: null });
             for (const path of ['/contacts', '/proforma', '/quotations', '/technicians', '/kyc/access', '/campaigns']) {
                 const result = await call('GET', path, 'nobody');
                 if (path === '/kyc/access') { assert.deepEqual(result.data, { staff: false }); continue; }
@@ -197,7 +193,7 @@ async function main() {
             assert.equal((await call('GET', '/kyc/submissions', 'tech')).status, 403);
             assert.equal((await call('PUT', '/settings', 'wa', { body: {} })).status, 200, 'personal settings access lets them configure their own WhatsApp connection');
             assert.equal((await call('PUT', '/settings', 'docs', { body: {} })).status, 403, 'changing settings needs the Settings area');
-            assert.deepEqual((await call('GET', '/team/me', 'wa')).data, { enforced: true, super_admin: false, customer: false, personal_workspace: true, permissions: ['whatsapp', 'settings'], email: EMAIL.wa, company_email: null });
+            assert.deepEqual((await call('GET', '/team/me', 'wa')).data, { enforced: true, super_admin: false, personal_workspace: true, permissions: ['whatsapp', 'settings'], email: EMAIL.wa, company_email: null });
         });
 
         await check('changes apply at once; removing access → back to nothing', async () => {

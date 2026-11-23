@@ -10,7 +10,6 @@ import { StorageBanner, StorageCard } from './storage/StorageAlerts.jsx'
 import useStorageStatus from './storage/useStorageStatus.js'
 import AskAiView from './AskAiView.jsx'
 import EmailCampaignsView from './EmailCampaignsView.jsx'
-import { PayScreen, SubscriptionBanner, SubscriptionsView, PAYMENT_REQUIRED_EVENT, payOneMonth } from './billing/BillingViews.jsx'
 import DocumentIntelView from './DocumentIntelView.jsx'
 import KycSubmissionsView from './KycSubmissionsView.jsx'
 import TeamAccessView from './TeamAccessView.jsx'
@@ -57,7 +56,7 @@ const NAV_GROUPS = [
   { title: 'AI tools', items: ['Ask AI'] },
   // Every item is shown only to accounts with its area (team/teamAreas.js);
   // 'Team & access' to super admins only.
-  { title: 'Setup', items: ['Team & access', 'Subscriptions', 'Storage', 'Settings'] },
+  { title: 'Setup', items: ['Team & access', 'Storage', 'Settings'] },
 ]
 const NAV_META = {
   Dashboard: { icon: 'dashboard' },
@@ -77,14 +76,11 @@ const NAV_META = {
   'WhatsApp Connection': { icon: 'phone', label: 'WhatsApp connection' },
   Settings: { icon: 'sliders' },
   'Team & access': { icon: 'shield' },
-  Subscriptions: { icon: 'receipt' },
 }
 // Public forms, open to everyone signed in or not (see readRoute in App).
 // The staff pages have their own Staff ID + PIN sign-in (staff/staffSession.js),
 // separate from this app's login.
 const PUBLIC_FORM_ROUTES = ['/vendor-kyc', '/technician-registration', '/employee-registration', '/staff-login', '/staff/dashboard']
-// Pages paused for an account whose monthly subscription is unpaid.
-const PAID_VIEWS = new Set(['Dashboard', 'WhatsApp Connection', 'Inbox', 'Campaigns', 'Email Campaigns', 'Contacts', 'Templates', 'Knowledge Base', 'Analytics'])
 const navLabel = (view) => NAV_META[view]?.label || view
 const navGroupOf = (view) => NAV_GROUPS.find((group) => group.items.includes(view))?.title || ''
 const CURRENT_YEAR = new Date().getFullYear()
@@ -1698,7 +1694,6 @@ function App() {
   // Team & access (GET /api/team/me): { enforced, super_admin, permissions,
   // email, company_email, personal_workspace }. null until loaded.
   const [teamAccess, setTeamAccess] = useState(null)
-  const [billing, setBilling] = useState(null)
   const canWhatsapp = Boolean(teamAccess?.permissions?.includes('whatsapp'))
   // Desktop sidebar collapsed to an icon rail (remembered per browser).
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -1892,20 +1887,6 @@ function App() {
       .catch(() => { if (!cancelled) setTeamAccess({ enforced: false, super_admin: false, permissions: ['whatsapp', 'documents', 'proforma', 'ask_ai', 'settings'] }) })
     return () => { cancelled = true }
   }, [session?.user?.id])
-
-  // Monthly subscription status; re-checked whenever the server answers
-  // "payment required" (e.g. the subscription ran out while the app was open).
-  useEffect(() => {
-    if (!session?.user?.id) { setBilling(null); return undefined }
-    let cancelled = false
-    const load = () => apiFetch('/billing/me').then((data) => { if (!cancelled) setBilling(data) }).catch(() => {})
-    load()
-    window.addEventListener(PAYMENT_REQUIRED_EVENT, load)
-    return () => { cancelled = true; window.removeEventListener(PAYMENT_REQUIRED_EVENT, load) }
-  }, [session?.user?.id])
-  const payFromBanner = async () => {
-    try { setBilling({ ...billing, ...(await payOneMonth({})) }) } catch (error) { if (!error.cancelled) window.alert(friendlyErrorMessage(error, { context: 'Payment' })) }
-  }
 
   useEffect(() => {
     // Per-user WhatsApp status: uses the authenticated endpoint, so the
@@ -2121,8 +2102,6 @@ function App() {
 
   const renderView = () => {
     if (!can(activeView)) return null
-    if (billing?.blocked && PAID_VIEWS.has(activeView)) return <PayScreen billing={billing} onPaid={(status) => setBilling({ ...billing, ...status })} />
-    if (activeView === 'Subscriptions') return <SubscriptionsView />
     if (activeView === 'WhatsApp Connection') return <ConnectionView />
     if (activeView === 'Campaigns') return <CampaignsView onNavigate={setActiveView} />
     if (activeView === 'Email Campaigns') return <EmailCampaignsView onNavigate={setActiveView} />
@@ -2161,7 +2140,7 @@ function App() {
 
   // Which pages this account may open (Team & access, GET /api/team/me).
   // The server checks every request; this only shapes the menu.
-  const can = (view) => (view === 'Subscriptions' ? Boolean(billing?.superAdmin) : canOpenView(teamAccess, view))
+  const can = (view) => canOpenView(teamAccess, view)
   const navGroups = NAV_GROUPS
     .map((group) => ({ ...group, items: group.items.filter(can) }))
     .filter((group) => group.items.length)
@@ -2171,7 +2150,7 @@ function App() {
     if (!teamAccess || can(activeView)) return
     const first = NAV_GROUPS.flatMap((group) => group.items).find(can)
     if (first) setActiveView(first)
-  }, [teamAccess, activeView, billing?.superAdmin])
+  }, [teamAccess, activeView])
 
   // Storage status for everyone signed in (dashboard card + warning banner).
   const storage = useStorageStatus(Boolean(session?.user?.id))
@@ -2253,7 +2232,7 @@ function App() {
     // sign-up flow lives at #/login. PASSWORD_RECOVERY always forces the auth
     // page regardless of the current hash. A logged-in visitor who lands on
     // the landing page is bounced to /login by LandingPage's session check.
-    if (route === '/login' || resetPasswordMode) {
+  if (route === '/login' || resetPasswordMode || !session) {
       return (
         <WelcomeAuthPage
           onAuthSuccess={(newSession) => { setSession(newSession); setResetPasswordMode(false); navigate('/app') }}
@@ -2272,24 +2251,6 @@ function App() {
         <BrandLogo height={46} />
         <span className="app-splash-spinner" aria-hidden="true" />
         <p>Checking your access…</p>
-      </div>
-    )
-  }
-  // Team & access on, and nothing given to this account yet.
-  // Customers outside the company: only the subscription page until paid.
-  // After paying they get their own workspace (the page reloads with access).
-  if (teamAccess.customer && !teamAccess.permissions.length) {
-    return (
-      <div className="kyc-page tech-page">
-        <main className="kyc-main tech-main staff-login-main" id="main-content">
-          {billing
-            ? <PayScreen billing={billing} onPaid={() => window.setTimeout(() => window.location.reload(), 1500)} />
-            : <p className="muted-copy">Loading your subscription…</p>}
-          <div className="button-row" style={{ justifyContent: 'center', marginTop: 16 }}>
-            <span className="muted-copy">Signed in as <strong>{userEmail}</strong></span>
-            <button type="button" className="ghost-btn" onClick={handleSignOut}><Icon name="logout" size={16} /> Sign out</button>
-          </div>
-        </main>
       </div>
     )
   }
@@ -2398,7 +2359,6 @@ function App() {
 
         <main className="main-panel" id="main-content">
           <div className="page">
-            <SubscriptionBanner billing={billing} onPay={payFromBanner} />
             {activeSharedWorkspace && !teamAccess.enforced && <div className="notice info shared-workspace-notice" role="status">
               You are working in <strong>{activeSharedWorkspace.email || 'a shared'}</strong>'s workspace (shared with you). Records you add or change here belong to that workspace. Settings and the WhatsApp connection can only be changed by its owner.
             </div>}
@@ -2414,7 +2374,7 @@ function App() {
               </div>
             )}
             {activeView !== 'Dashboard' && activeView !== 'Storage' && <StorageBanner status={storage.status} onOpenStorage={openStorage} everywhere />}
-            {PAGE_SETTINGS[activeView] && can(activeView) && can('Settings') && !(billing?.blocked && PAID_VIEWS.has(activeView)) && <PageSettings key={activeView} view={activeView} />}
+            {PAGE_SETTINGS[activeView] && can(activeView) && can('Settings') && <PageSettings key={activeView} view={activeView} />}
             {renderView()}
           </div>
           <footer className="page-footer">© {CURRENT_YEAR} Sudarshan Pipes &amp; Fittings · Online Portal</footer>

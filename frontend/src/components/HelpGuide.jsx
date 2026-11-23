@@ -47,13 +47,6 @@ const SECTIONS = [
       'Inbox: read and answer customer replies. The Knowledge base helps the AI answer common questions.',
     ],
   },
-  {
-    title: '5. Subscription',
-    steps: [
-      'Some accounts pay a monthly subscription. When it is due, a "Pay now" message appears at the top.',
-      'Pay with UPI, card or netbanking. Each payment adds one month, and everything starts working again right away.',
-    ],
-  },
 ]
 
 export default function HelpGuide({ onNavigate, className = 'secondary-btn' }) {

@@ -109,14 +109,11 @@ function Divider() {
 }
 
 // ─── Main component ────────────────────────────────────────────────────────────
-// Modes: 'signin' | 'signup' | 'forgot' | 'verify-email' | 'reset-password'
+// Modes: 'signin' | 'forgot' | 'verify-email' | 'reset-password'
 export default function WelcomeAuthPage({ onAuthSuccess, initialMode }) {
   const [mode, setMode] = useState(initialMode || 'signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [termsAccepted, setTermsAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errors, setErrors] = useState({});
@@ -147,13 +144,6 @@ export default function WelcomeAuthPage({ onAuthSuccess, initialMode }) {
     if (!email.trim()) e.email = 'Email address is required.';
     else if (!emailRe.test(email.trim())) e.email = 'Please enter a valid email address.';
 
-    if (forMode === 'signup') {
-      if (!fullName.trim()) e.fullName = 'Full name is required.';
-      if (!password) e.password = 'Password is required.';
-      else if (password.length < 8) e.password = 'Password must be at least 8 characters.';
-      if (password !== confirmPassword) e.confirmPassword = 'Passwords do not match.';
-      if (!termsAccepted) e.terms = 'You must accept the Terms of Service to continue.';
-    }
     if (forMode === 'signin') {
       if (!password) e.password = 'Password is required.';
     }
@@ -211,26 +201,6 @@ export default function WelcomeAuthPage({ onAuthSuccess, initialMode }) {
 
     try {
       // ── Sign Up ────────────────────────────────────────────────────────────
-      if (mode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { data: { full_name: fullName.trim() } },
-        });
-        if (error) throw error;
-
-        if (data?.session) {
-          // Email confirmation disabled — session granted immediately
-          setNotice({ type: 'success', text: 'Account created! Launching your dashboard…' });
-          setTimeout(() => onAuthSuccess(data.session), 500);
-        } else {
-          // Email confirmation enabled — show verification screen
-          setVerifyEmail(email.trim());
-          switchMode('verify-email');
-        }
-        return;
-      }
-
       // ── Sign In ────────────────────────────────────────────────────────────
       if (mode === 'signin') {
         const { data, error } = await supabase.auth.signInWithPassword({
@@ -310,14 +280,12 @@ export default function WelcomeAuthPage({ onAuthSuccess, initialMode }) {
   // ─────────────────────────────────────────────────────────────────────────────
   const title = {
     signin: 'Welcome back',
-    signup: 'Create your account',
     forgot: 'Reset your password',
     'verify-email': 'Check your email',
     'reset-password': 'Set new password',
   }[mode];
   const subtitle = {
     signin: 'Sign in to continue to your AI Sales Suite.',
-    signup: 'Start building your WhatsApp sales engine with AI.',
     forgot: 'Enter your email to receive a password reset link.',
     'reset-password': 'Choose a strong password for your account.',
   }[mode];
@@ -360,9 +328,6 @@ export default function WelcomeAuthPage({ onAuthSuccess, initialMode }) {
             >
               {loading ? 'Sending…' : resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend verification email'}
             </button>
-            <button type="button" onClick={() => switchMode('signup')} className="auth-link">
-              Change email / return to sign up
-            </button>
           </div>
         )}
 
@@ -394,15 +359,15 @@ export default function WelcomeAuthPage({ onAuthSuccess, initialMode }) {
         )}
 
         {/* ── SIGN IN / SIGN UP / FORGOT ── */}
-        {(mode === 'signin' || mode === 'signup' || mode === 'forgot') && (
+        {(mode === 'signin' || mode === 'forgot') && (
           <>
-            {/* Google OAuth — shown on signin and signup */}
+            {/* Company accounts use the configured Google sign-in provider. */}
             {mode !== 'forgot' && (
               <>
                 <GoogleButton
                   loading={googleLoading}
                   onClick={handleGoogleAuth}
-                  label={mode === 'signup' ? 'Continue with Google' : 'Sign in with Google'}
+                  label="Sign in with Google"
                 />
                 <Divider />
               </>
@@ -411,24 +376,6 @@ export default function WelcomeAuthPage({ onAuthSuccess, initialMode }) {
             {/* Email/Password form */}
             <form onSubmit={handleSubmit} className="auth-form" noValidate>
 
-              {/* Full name — signup only */}
-              {mode === 'signup' && (
-                <div className="form-label">
-                  <label htmlFor="full-name">Full name</label>
-                  <input
-                    id="full-name"
-                    type="text"
-                    autoComplete="name"
-                    value={fullName}
-                    onChange={e => { setFullName(e.target.value); setErrors(p => ({ ...p, fullName: null })) }}
-                    placeholder="Your full name"
-                    aria-invalid={errors.fullName ? 'true' : undefined}
-                    aria-describedby={errors.fullName ? 'fullName-error' : undefined}
-                    className={errors.fullName ? 'auth-input-invalid' : ''}
-                  />
-                  {err('fullName')}
-                </div>
-              )}
 
               {/* Email */}
               <div className="form-label">
@@ -456,7 +403,7 @@ export default function WelcomeAuthPage({ onAuthSuccess, initialMode }) {
                   onChange={e => { setPassword(e.target.value); setErrors(p => ({ ...p, password: null })) }}
                   autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                   error={errors.password}
-                  showStrength={mode === 'signup'}
+                  showStrength={false}
                   action={mode === 'signin' && (
                     <button type="button" onClick={() => switchMode('forgot')} className="auth-link">
                       Forgot password?
@@ -465,43 +412,13 @@ export default function WelcomeAuthPage({ onAuthSuccess, initialMode }) {
                 />
               )}
 
-              {/* Confirm password — signup only */}
-              {mode === 'signup' && (
-                <PasswordField
-                  id="confirm-password"
-                  label="Confirm password"
-                  value={confirmPassword}
-                  onChange={e => { setConfirmPassword(e.target.value); setErrors(p => ({ ...p, confirmPassword: null })) }}
-                  autoComplete="new-password"
-                  error={errors.confirmPassword}
-                />
-              )}
-
-              {/* Terms — signup only */}
-              {mode === 'signup' && (
-                <div>
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      checked={termsAccepted}
-                      onChange={e => { setTermsAccepted(e.target.checked); setErrors(p => ({ ...p, terms: null })) }}
-                      aria-invalid={errors.terms ? 'true' : undefined}
-                      aria-describedby={errors.terms ? 'terms-error' : undefined}
-                    />
-                    <span>I agree to the Terms of Service and Privacy Policy.</span>
-                  </label>
-                  {err('terms')}
-                </div>
-              )}
 
               {/* Submit */}
               <button type="submit" disabled={loading || googleLoading} className="primary-btn">
                 {loading && <span className="btn-spinner" aria-hidden="true" />}
                 {loading
                   ? 'Authenticating…'
-                  : mode === 'signup'
-                    ? 'Create Account'
-                    : mode === 'forgot'
+                  : mode === 'forgot'
                       ? 'Send Reset Link'
                       : 'Sign In'}
               </button>
@@ -517,22 +434,6 @@ export default function WelcomeAuthPage({ onAuthSuccess, initialMode }) {
               )}
             </form>
 
-            {/* Mode switcher */}
-            {mode !== 'forgot' && (
-              <p className="auth-switch">
-                {mode === 'signin' ? (
-                  <>
-                    Don't have an account?{' '}
-                    <button type="button" onClick={() => switchMode('signup')} className="auth-link">Create account</button>
-                  </>
-                ) : (
-                  <>
-                    Already have an account?{' '}
-                    <button type="button" onClick={() => switchMode('signin')} className="auth-link">Sign in</button>
-                  </>
-                )}
-              </p>
-            )}
           </>
         )}
 

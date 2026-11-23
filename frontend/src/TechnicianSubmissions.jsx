@@ -209,7 +209,7 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
       <div className="view-toolbar">
         <div>
           <h2>Mechanic / technician partner registrations</h2>
-          <p className="muted-copy">Forms submitted through the public partner registration page (English / Tamil). Open one to see the details and Aadhaar, and update the status.</p>
+          <p className="muted-copy">Forms submitted through the public partner registration page (English / Tamil). Select a row to open the details and update the registration.</p>
         </div>
         <div className="button-row">
           <CopyLinkButton />
@@ -273,7 +273,6 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
                   <th scope="col">District</th>
                   <th scope="col">State</th>
                   <th scope="col">Contact number</th>
-                  <th scope="col">Status</th>
                   <th scope="col">Registered by</th>
                   <th scope="col">Submitted</th>
                 </tr>
@@ -297,7 +296,6 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
                     <td>{row.district}</td>
                     <td>{row.state}</td>
                     <td className="num">{row.mobile}</td>
-                    <td><StatusBadge status={row.status} /></td>
                     <td><RegisteredBy row={row} /></td>
                     <td className="num">{formatDate(row.submitted_at, { withTime: true })}</td>
                   </tr>

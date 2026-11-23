@@ -10,18 +10,13 @@
 //     use their own isolated workspace, including their WhatsApp connection.
 //   * An account with no team_members row has no access.
 //
-// ENFORCED only when the migration has run AND SUPER_ADMIN_EMAILS is set.
-// Otherwise everything behaves as before: every account has every area
-// except vendor KYC / technicians / storage, which stay with the KYC staff
-// list (private.kyc_staff).
+// Access is fail-closed: if team access is not configured, no account receives
+// app permissions. Configure the migration and SUPER_ADMIN_EMAILS to enable it.
 // =============================================================
 const { supabase, isAvailable } = require('../database/supabaseClient');
 
 const MODULES = ['whatsapp', 'documents', 'proforma', 'ask_ai', 'vendor_kyc', 'technicians', 'storage', 'settings'];
 const KYC_STAFF_MODULES = new Set(['vendor_kyc', 'technicians', 'storage']);
-// What a paid customer may open: the automation, in their own workspace,
-// plus Settings so they can connect their own email / WhatsApp / AI keys.
-const CUSTOMER_MODULES = ['whatsapp', 'settings'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Changes made on the screen apply at once (the cache is cleared); this
 // only bounds how long another server instance may use an older answer.
@@ -94,21 +89,11 @@ async function memberRow(authUserId, { now = Date.now } = {}) {
 async function loadAccess(authUserId, email) {
     const settings = await teamSettings();
     if (!settings.enforced) {
-        return { enforced: false, superAdmin: false, envSuperAdmin: false, permissions: MODULES.filter((module) => !KYC_STAFF_MODULES.has(module)), companyOwnerId: null, personalWorkspace: false };
+        return { enforced: true, superAdmin: false, envSuperAdmin: false, permissions: [], companyOwnerId: null, personalWorkspace: false };
     }
     const envSuperAdmin = superAdminEmails().includes(String(email || '').toLowerCase());
     const row = UUID.test(String(authUserId || '')) ? await memberRow(authUserId) : null;
     const superAdmin = envSuperAdmin || Boolean(row?.is_super_admin);
-    if (!superAdmin) {
-        // Paying customers (outside the company) never see company data: they
-        // work in their own workspace, and only once their subscription is paid.
-        const billing = require('../billing/billingService');
-        const customer = await billing.customerStatus(authUserId, { isMember: Boolean(row?.permissions?.length) });
-        if (customer.customer) {
-            return { enforced: true, superAdmin: false, envSuperAdmin: false, customer: true, paid: !customer.blocked,
-                permissions: customer.blocked ? [] : [...CUSTOMER_MODULES], companyOwnerId: settings.companyOwnerId, personalWorkspace: false };
-        }
-    }
     const permissions = superAdmin ? [...MODULES] : MODULES.filter((module) => (row?.permissions || []).includes(module));
     return { enforced: true, superAdmin, envSuperAdmin, customer: false, permissions, companyOwnerId: settings.companyOwnerId, personalWorkspace: Boolean(row?.personal_workspace) };
 }
@@ -118,7 +103,6 @@ async function loadAccess(authUserId, email) {
  * workspace by default, or the account's own workspace when isolated.
  */
 function dataOwnerFor(access, authUserId) {
-    if (access?.customer) return authUserId; // customers: always their own data
     if (access?.personalWorkspace) return authUserId;
     if (!access?.enforced || !access.companyOwnerId) return authUserId;
     return access.superAdmin || access.permissions.length ? access.companyOwnerId : authUserId;
@@ -171,7 +155,6 @@ function requireSuperAdmin(req, res, next) {
 
 module.exports = {
     MODULES,
-    CUSTOMER_MODULES,
     AREA_LABELS,
     superAdminEmails,
     clearTeamCache,
