@@ -139,6 +139,7 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
   const [data, setData] = useState(null)
   const [roster, setRoster] = useState([])
   const [staffStats, setStaffStats] = useState(null)
+  const [staffReport, setStaffReport] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
@@ -157,6 +158,9 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
     let cancelled = false
     apiFetch('/technicians/staff')
       .then((result) => { if (!cancelled) setRoster(result.staff || []) })
+      .catch(() => {})
+    apiFetch('/technicians/staff/performance')
+      .then((report) => { if (!cancelled) setStaffReport(report) })
       .catch(() => {})
     return () => { cancelled = true }
   }, [])
@@ -189,6 +193,27 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
 
   const filtered = Boolean(status || q || registeredBy)
   const rows = data?.registrations || []
+  const employeeStats = new Map((staffReport?.staff || []).map((row) => [row.id, row]))
+  const statusTotals = (staffReport?.staff || []).reduce((totals, row) => {
+    totals.submitted += row.submitted || 0
+    totals.approved += row.approved || 0
+    totals.rejected += row.rejected || 0
+    return totals
+  }, { submitted: 0, approved: 0, rejected: 0 })
+  const pendingTotal = Math.max(0, statusTotals.submitted - statusTotals.approved - statusTotals.rejected)
+  const statusSegments = [
+    { label: 'Pending', value: pendingTotal, color: '#d99b20' },
+    { label: 'Approved', value: statusTotals.approved, color: '#198754' },
+    { label: 'Rejected', value: statusTotals.rejected, color: '#cf3e46' },
+  ]
+  const statusTotal = statusSegments.reduce((sum, item) => sum + item.value, 0)
+  let chartStart = 0
+  const pieStops = statusSegments.map((item) => {
+    const end = chartStart + (statusTotal ? item.value / statusTotal * 100 : 0)
+    const stop = `${item.color} ${chartStart}% ${end}%`
+    chartStart = end
+    return stop
+  }).join(', ')
 
   // Same filters as the list, so the file matches what is on screen.
   const exportExcel = async () => {
@@ -213,12 +238,44 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
         </div>
         <div className="button-row">
           <CopyLinkButton />
-          {onOpenStaff && <button type="button" className="secondary-btn" onClick={onOpenStaff}><Icon name="users" size={15} /> Staff members &amp; targets</button>}
           <button type="button" className="primary-btn" onClick={exportExcel} disabled={exporting || !rows.length}>
             <Icon name="download" size={15} /> {exporting ? 'Exporting…' : `Export Excel${filtered ? ' (filtered)' : ''}`}
           </button>
         </div>
       </div>
+
+      <section className="panel tech-employee-report" aria-labelledby="tech-employee-report-title">
+        <div className="view-toolbar">
+          <div>
+            <h3 id="tech-employee-report-title">Registered employees &amp; application status</h3>
+            <p className="muted-copy">Applications filled by each employee, grouped by review status.</p>
+          </div>
+          {onOpenStaff && <button type="button" className="secondary-btn" onClick={onOpenStaff}><Icon name="users" size={15} /> Manage staff &amp; targets</button>}
+        </div>
+        {staffReport ? <>
+          <div className="tech-employee-report-summary">
+            <div className="tech-status-pie" role="img" aria-label={`Application status: ${pendingTotal} pending, ${statusTotals.approved} approved, ${statusTotals.rejected} rejected`} style={{ background: statusTotal ? `conic-gradient(${pieStops})` : 'var(--border-color, #d7dce2)' }}>
+              <span><strong>{statusTotal}</strong><small>Applications</small></span>
+            </div>
+            <ul className="tech-status-legend">
+              {statusSegments.map((item) => <li key={item.label}><i style={{ backgroundColor: item.color }} />{item.label}<strong>{item.value}</strong></li>)}
+            </ul>
+          </div>
+          {roster.length ? <div className="campaign-table-wrap">
+            <table className="kyc-table">
+              <thead><tr><th>Employee</th><th>Total applications</th><th>Pending</th><th>Approved</th><th>Rejected</th></tr></thead>
+              <tbody>{roster.map((employee) => {
+                const stats = employeeStats.get(employee.id) || { submitted: 0, approved: 0, rejected: 0 }
+                const pending = Math.max(0, stats.submitted - stats.approved - stats.rejected)
+                return <tr key={employee.id}>
+                  <td><strong>{employee.full_name}</strong><small className="kyc-row-sub">{employee.staff_code}{employee.state ? ` · ${employee.state}` : ''}</small></td>
+                  <td className="num">{stats.submitted}</td><td className="num">{pending}</td><td className="num">{stats.approved}</td><td className="num">{stats.rejected}</td>
+                </tr>
+              })}</tbody>
+            </table>
+          </div> : <p className="muted-copy">No registered employees yet.</p>}
+        </> : <p className="muted-copy" role="status">Loading employee application counts…</p>}
+      </section>
 
       <section className="panel kyc-filters" aria-label="Partner registration filters">
         <label className="form-label">Status

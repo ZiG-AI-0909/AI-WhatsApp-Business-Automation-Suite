@@ -188,7 +188,7 @@ function RegistrationLinkPanel() {
 
 // ── Employee directory (search, state filter, status, export) ──────────────
 
-function EmployeeDirectory({ roster, loading, onEdit, onChanged, onShowRegistrations }) {
+function EmployeeDirectory({ roster, loading, performance, onEdit, onChanged, onShowRegistrations }) {
   const [search, setSearch] = useState('')
   const [state, setState] = useState('')
   const [busyId, setBusyId] = useState(null)
@@ -304,6 +304,7 @@ function EmployeeDirectory({ roster, loading, onEdit, onChanged, onShowRegistrat
                   <th scope="col">Name</th>
                   <th scope="col">Mobile</th>
                   <th scope="col">State</th>
+                  <th scope="col">Applications by status</th>
                   <th scope="col">Registered</th>
                   <th scope="col">Status</th>
                   <th scope="col"><span className="visually-hidden">Actions</span></th>
@@ -312,6 +313,7 @@ function EmployeeDirectory({ roster, loading, onEdit, onChanged, onShowRegistrat
               <tbody>
                 {rows.map((row) => {
                   const source = EMPLOYEE_SOURCE_META[row.registration_source] || EMPLOYEE_SOURCE_META.manual
+                  const counts = performance.get(row.id)
                   return (
                     <tr key={row.id}>
                       <td><strong className="emp-id">{row.staff_code}</strong></td>
@@ -321,6 +323,12 @@ function EmployeeDirectory({ roster, loading, onEdit, onChanged, onShowRegistrat
                       </td>
                       <td className="num">{row.phone ? <a href={`tel:+91${row.phone}`}>{row.phone}</a> : <span className="kyc-empty">—</span>}</td>
                       <td>{row.state || <span className="kyc-empty">Not set</span>}</td>
+                      <td className="emp-application-counts">
+                        {counts ? <>
+                          <strong>{counts.submitted} total</strong>
+                          <small className="kyc-row-sub">Pending {counts.pending} · Approved {counts.approved} · Rejected {counts.rejected}</small>
+                        </> : <span className="kyc-empty">{performance.size ? '0 total' : 'Loading…'}</span>}
+                      </td>
                       <td className="num">
                         {formatDate(row.created_at, { withTime: true })}
                         <small className="kyc-row-sub">{source.label}</small>
@@ -351,6 +359,7 @@ function EmployeeDirectory({ roster, loading, onEdit, onChanged, onShowRegistrat
 
 export default function TechnicianStaffView({ onBack, onShowRegistrations }) {
   const [roster, setRoster] = useState([])
+  const [performance, setPerformance] = useState(new Map())
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(null) // null | staff row
@@ -360,10 +369,14 @@ export default function TechnicianStaffView({ onBack, onShowRegistrations }) {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    apiFetch('/technicians/staff')
-      .then((list) => {
+    Promise.all([apiFetch('/technicians/staff'), apiFetch('/technicians/staff/performance')])
+      .then(([list, report]) => {
         if (cancelled) return
         setRoster(list.staff || [])
+        setPerformance(new Map((report.staff || []).map((member) => [member.id, {
+          ...member,
+          pending: Math.max(0, member.submitted - member.approved - member.rejected),
+        }])))
         setError('')
       })
       .catch((err) => { if (!cancelled) setError(errorText(err, 'Staff members')) })
@@ -390,7 +403,7 @@ export default function TechnicianStaffView({ onBack, onShowRegistrations }) {
       <div className="view-toolbar">
         <div>
           <h2>Staff members &amp; targets</h2>
-          <p className="muted-copy">Employees register themselves through the registration link and use their Employee ID + PIN in the partner form's Staff mode. To see the partner forms an employee filled in, with their counts and target, use Partner forms (or the "Registered by" filter on the registrations list).</p>
+          <p className="muted-copy">Manage employee registration, access, and targets here. Application totals and status by employee are shown on the Mechanic / technician partner registrations page.</p>
         </div>
       </div>
 
@@ -404,6 +417,7 @@ export default function TechnicianStaffView({ onBack, onShowRegistrations }) {
 
       <EmployeeDirectory
         roster={roster}
+        performance={performance}
         loading={loading}
         onEdit={(member) => { setEditing(member); setNotice(null); window.scrollTo(0, 0) }}
         onChanged={() => setReload((value) => value + 1)}
