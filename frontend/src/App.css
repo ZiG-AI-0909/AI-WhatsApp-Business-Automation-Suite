@@ -1140,22 +1140,6 @@ p.scan-note { flex-direction: row; align-items: flex-start; }
 /* Staff registrations & targets (TechnicianStaffView) */
 .tech-employee-report { margin-block: 1rem; }
 .tech-employee-report .view-toolbar { align-items: center; }
-.tech-employee-report-summary { display: flex; align-items: center; gap: 1.5rem; padding: 1rem 0 1.25rem; }
-.tech-status-pie { width: 164px; height: 164px; flex: 0 0 164px; border-radius: 50%; display: grid; place-items: center; }
-.tech-status-pie > span { width: 104px; height: 104px; border-radius: 50%; background: var(--surface, #fff); display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.tech-status-pie strong { font-size: 1.5rem; line-height: 1.2; }
-.tech-status-pie small { color: var(--text-secondary); }
-.tech-status-legend { list-style: none; padding: 0; margin: 0; display: grid; gap: .7rem; min-width: 180px; }
-.tech-status-legend li { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: .55rem; }
-.tech-status-legend li i { width: 10px; height: 10px; border-radius: 50%; }
-.tech-status-legend li strong { margin-left: 1rem; }
-.emp-application-counts { min-width: 210px; }
-@media (max-width: 600px) {
-  .tech-employee-report-summary { gap: 1rem; }
-  .tech-status-pie { width: 130px; height: 130px; flex-basis: 130px; }
-  .tech-status-pie > span { width: 84px; height: 84px; }
-  .tech-status-legend { min-width: 0; font-size: .9rem; }
-}
 .tech-target { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
 .tech-target small { color: var(--text-secondary); }
 .tech-target-bar { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--border-subtle); overflow: hidden; }
