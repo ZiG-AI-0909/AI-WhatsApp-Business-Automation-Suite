@@ -437,7 +437,7 @@ async function performance(range = {}, { now = new Date() } = {}) {
 
     // submitted = every registration credited to that staff member's name
     // (Staff mode + personal link), split into staff_mode and referrals.
-    const blank = () => ({ submitted: 0, self_registered: 0, staff_mode: 0, referrals: 0, credited: 0, duplicates: 0, approved: 0, rejected: 0 });
+    const blank = () => ({ submitted: 0, staff_mode: 0, referrals: 0, credited: 0, duplicates: 0, approved: 0, rejected: 0 });
     const byStaff = new Map(roster.map((staff) => [staff.id, blank()]));
     const totals = { all: 0, self: 0, referral: 0, staff: 0, credited: 0 };
     for (const row of rows) {
@@ -445,10 +445,6 @@ async function performance(range = {}, { now = new Date() } = {}) {
         totals.all++;
         if (!ATTRIBUTED.includes(row.registration_source)) {
             totals.self++;
-            if (row.staff_id) {
-                const selfCounts = byStaff.get(row.staff_id);
-                if (selfCounts) selfCounts.self_registered++;
-            }
             continue;
         }
         totals[row.registration_source]++;

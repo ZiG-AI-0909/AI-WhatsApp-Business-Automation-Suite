@@ -228,21 +228,23 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
         <div className="view-toolbar">
           <div>
             <h3 id="tech-employee-report-title">Registered employees &amp; applications</h3>
-            <p className="muted-copy">Applications filled by employees and self-registered applications.</p>
+            <p className="muted-copy">Application totals by employee, plus applications submitted without an employee.</p>
           </div>
           {onOpenStaff && <button type="button" className="secondary-btn" onClick={onOpenStaff}><Icon name="users" size={15} /> Manage staff &amp; targets</button>}
         </div>
         {staffReport ? <>
           {roster.length ? <div className="campaign-table-wrap">
             <table className="kyc-table">
-              <thead><tr><th>Employee</th><th>Total applications</th><th>Self register</th></tr></thead>
+              <thead><tr><th>Employee</th><th>Total applications</th></tr></thead>
               <tbody>{roster.map((employee) => {
-                const stats = employeeStats.get(employee.id) || { submitted: 0, self_registered: 0 }
+                const stats = employeeStats.get(employee.id) || { submitted: 0 }
                 return <tr key={employee.id}>
                   <td><strong>{employee.full_name}</strong><small className="kyc-row-sub">{employee.staff_code}{employee.state ? ` · ${employee.state}` : ''}</small></td>
-                  <td className="num">{stats.submitted}</td><td className="num">{stats.self_registered || 0}</td>
+                  <td className="num">{stats.submitted}</td>
                 </tr>
-              })}</tbody>
+              })}
+                <tr className="tech-self-registered-row"><td><strong>Self-registered</strong><small className="kyc-row-sub">No employee attribution</small></td><td className="num">{staffReport.totals?.self || 0}</td></tr>
+              </tbody>
             </table>
           </div> : <p className="muted-copy">No registered employees yet.</p>}
         </> : <p className="muted-copy" role="status">Loading employee application counts…</p>}
