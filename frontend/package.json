@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
+    "test:stock": "node --test src/stock/__tests__/stockFormPayloads.test.js",
     "lint:undef": "eslint --config eslint.undef.config.js src",
     "preview": "vite preview"
   },

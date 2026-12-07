@@ -58,7 +58,8 @@ router.get('/', async (req, res) => {
       for (const tx of transactions) if (tx.product_id === product.id) {
         const q = Number(tx.quantity);
         if (tx.transaction_type === 'opening_stock') opening += q;
-        else if (['received', 'transfer'].includes(tx.transaction_type) && tx.destination_location_id == null) received += q;
+        else if (['production', 'received'].includes(tx.transaction_type)) received += q;
+        else if (tx.transaction_type === 'transfer' && tx.destination_location_id == null) received += q;
         else if (tx.transaction_type === 'dispatch') dispatched += q;
         else if (tx.transaction_type === 'adjustment') adjustments += q;
       }
@@ -161,16 +162,12 @@ router.post('/import', async (req, res) => {
 
 router.post('/transactions', async (req, res) => {
   try {
-    const owner = req.user.id, { product_id, transaction_type, quantity, reference_number, remarks, transaction_date, source_location, destination_location } = req.body || {};
+    const owner = req.user.id, { product_id, transaction_type, quantity, reference_number, remarks, transaction_date, location } = req.body || {};
     const qty = num(quantity);
-    if (!product_id || !['opening_stock','received','dispatch','adjustment','transfer'].includes(transaction_type) || qty <= 0) throw new Error('Choose a product, valid transaction type and positive quantity.');
-    let sourceId = null, destinationId = null;
-    if (transaction_type === 'transfer') {
-      if (!String(source_location || '').trim() || !String(destination_location || '').trim() || source_location === destination_location) throw new Error('Choose two different locations for a transfer.');
-      const source = await db(supabase.from('stock_locations').upsert({ owner_id: owner, location_name: String(source_location).trim(), location_type: 'unclassified' }, { onConflict: 'owner_id,location_name,location_type' }).select().single());
-      const destination = await db(supabase.from('stock_locations').upsert({ owner_id: owner, location_name: String(destination_location).trim(), location_type: 'unclassified' }, { onConflict: 'owner_id,location_name,location_type' }).select().single());
-      sourceId = source.id; destinationId = destination.id;
-    }
+    if (!product_id || !['production','received','dispatch','adjustment'].includes(transaction_type) || qty <= 0 || !String(location || '').trim()) throw new Error('Choose an existing product, movement type and location, then enter a positive quantity.');
+    const movementLocation = await db(supabase.from('stock_locations').upsert({ owner_id: owner, location_name: String(location).trim(), location_type: 'unclassified' }, { onConflict: 'owner_id,location_name,location_type' }).select().single());
+    const sourceId = transaction_type === 'dispatch' ? movementLocation.id : null;
+    const destinationId = transaction_type === 'dispatch' ? null : movementLocation.id;
     const row = await db(supabase.rpc('stock_record_transaction', { p_owner_id: owner, p_product_id: product_id, p_transaction_type: transaction_type, p_quantity: qty, p_reference_number: reference_number || null, p_remarks: remarks || null, p_transaction_date: transaction_date || new Date().toISOString(), p_created_by: req.user.email || null, p_source_location_id: sourceId, p_destination_location_id: destinationId }));
     return res.status(201).json(row);
   } catch (error) { return fail(res, error, 400); }
@@ -180,7 +177,7 @@ router.post('/allocations', async (req, res) => {
   try {
     const owner = req.user.id, { product_id, location_name, quantity, allocation_date } = req.body || {}, qty = num(quantity);
     if (!product_id || !String(location_name || '').trim() || qty <= 0) throw new Error('Choose a product and location, and enter a positive quantity.');
-    const location = await db(supabase.from('stock_locations').upsert({ owner_id: owner, location_name: String(location_name).trim(), location_type: 'unclassified' }, { onConflict: 'owner_id,location_name' }).select().single());
+    const location = await db(supabase.from('stock_locations').upsert({ owner_id: owner, location_name: String(location_name).trim(), location_type: 'unclassified' }, { onConflict: 'owner_id,location_name,location_type' }).select().single());
     const allocation = await db(supabase.rpc('stock_set_allocation', { p_owner_id: owner, p_product_id: product_id, p_location_id: location.id, p_quantity: qty, p_allocation_date: allocation_date || new Date().toISOString().slice(0, 10), p_created_by: req.user.email || null }));
     return res.status(201).json(allocation);
   } catch (error) { return fail(res, error, 400); }
@@ -230,7 +227,7 @@ router.get('/export', async (req, res) => {
     const inventory = wb.addWorksheet('Stock Report'); inventory.columns = ['Product Code','Product Name','Category','Size','Opening Balance','Received','Dispatched','Closing Stock','Allocated','Pending Allocations','Available Stock','Status'].map((header) => ({ header, key: header, width: 20 }));
     for (const p of products) {
       let opening=0, received=0, dispatched=0, adjustment=0;
-      for (const t of tx.filter((x) => x.product_id === p.id)) { const q=Number(t.quantity); if(t.transaction_type==='opening_stock') opening+=q; else if(t.transaction_type==='received') received+=q; else if(t.transaction_type==='dispatch') dispatched+=q; else if(t.transaction_type==='adjustment') adjustment+=q; }
+      for (const t of tx.filter((x) => x.product_id === p.id)) { const q=Number(t.quantity); if(t.transaction_type==='opening_stock') opening+=q; else if(['production','received'].includes(t.transaction_type)) received+=q; else if(t.transaction_type==='dispatch') dispatched+=q; else if(t.transaction_type==='adjustment') adjustment+=q; }
       const allocated=allocations.filter((a)=>a.product_id===p.id&&a.status==='allocated').reduce((s,a)=>s+Number(a.allocated_quantity),0), pending=allocations.filter((a)=>a.product_id===p.id&&a.status==='pending').reduce((s,a)=>s+Number(a.allocated_quantity),0), closing=opening+received+adjustment-dispatched, available=closing-allocated-pending;
       inventory.addRow({ 'Product Code':p.product_code,'Product Name':p.product_name,Category:p.category,Size:p.size,'Opening Balance':opening,Received:received,Dispatched:dispatched,'Closing Stock':closing,Allocated:allocated,'Pending Allocations':pending,'Available Stock':available,Status:available<=0?'Out of Stock':available<=Number(p.minimum_stock)?'Low Stock':'In Stock' });
     }
@@ -238,7 +235,7 @@ router.get('/export', async (req, res) => {
     const locSheet=wb.addWorksheet('Location Allocations'); locSheet.columns=['Location','Product ID','Allocated Quantity','Status','Date'].map((header)=>({header,key:header,width:24})); for(const a of allocations) locSheet.addRow({Location:locations.find((l)=>l.id===a.location_id)?.location_name,'Product ID':a.product_id,'Allocated Quantity':Number(a.allocated_quantity),Status:a.status,Date:a.allocation_date});
     const productSheet=wb.addWorksheet('Product-wise Stock'); productSheet.columns=inventory.columns.map((c)=>({...c})); inventory.eachRow((row,index)=>{if(index>1) productSheet.addRow(row.values.slice(1));});
     const dispatch=wb.addWorksheet('Daily Dispatch'); dispatch.columns=['Date','Product','Quantity','Reference','Remarks'].map((header)=>({header,key:header,width:24})); for(const t of tx.filter((x)=>x.transaction_type==='dispatch')) dispatch.addRow({Date:t.transaction_date,Product:products.find((p)=>p.id===t.product_id)?.product_name,Quantity:Number(t.quantity),Reference:t.reference_number,Remarks:t.remarks});
-    const production=wb.addWorksheet('Production'); production.columns=['Date','Product','Quantity','Reference','Remarks'].map((header)=>({header,key:header,width:24})); for(const t of tx.filter((x)=>x.transaction_type==='received')) production.addRow({Date:t.transaction_date,Product:products.find((p)=>p.id===t.product_id)?.product_name,Quantity:Number(t.quantity),Reference:t.reference_number,Remarks:t.remarks});
+    const production=wb.addWorksheet('Production'); production.columns=['Date','Product','Quantity','Reference','Remarks'].map((header)=>({header,key:header,width:24})); for(const t of tx.filter((x)=>['production','received'].includes(x.transaction_type))) production.addRow({Date:t.transaction_date,Product:products.find((p)=>p.id===t.product_id)?.product_name,Quantity:Number(t.quantity),Reference:t.reference_number,Remarks:t.remarks});
     const low=wb.addWorksheet('Low Stock'); low.columns=inventory.columns.map((c)=>({...c})); inventory.eachRow((row,index)=>{if(index>1&&['Low Stock','Out of Stock'].includes(row.getCell(12).value))low.addRow(row.values.slice(1));});
     res.set('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); res.set('Content-Disposition','attachment; filename="stock-report.xlsx"'); await wb.xlsx.write(res); res.end();
   } catch (error) { return fail(res, error, 500); }

@@ -34,7 +34,7 @@ create table if not exists public.stock_transactions (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
   product_id uuid not null references public.stock_products(id) on delete restrict,
-  transaction_type text not null check (transaction_type in ('opening_stock','received','dispatch','adjustment','transfer','allocation')),
+  transaction_type text not null check (transaction_type in ('opening_stock','production','received','dispatch','adjustment','transfer','allocation')),
   quantity numeric(14,3) not null check (quantity > 0),
   source_location_id uuid references public.stock_locations(id) on delete restrict,
   destination_location_id uuid references public.stock_locations(id) on delete restrict,
@@ -83,11 +83,12 @@ create index if not exists stock_products_owner_name_idx on public.stock_product
 create index if not exists stock_tx_owner_product_date_idx on public.stock_transactions(owner_id, product_id, transaction_date desc);
 create index if not exists stock_alloc_owner_product_idx on public.stock_allocations(owner_id, product_id, status);
 create index if not exists stock_alloc_owner_location_idx on public.stock_allocations(owner_id, location_id, status);
-do $$ declare t text; begin
-  foreach t in array array['stock_products','stock_locations','stock_transactions','stock_allocations','stock_imports','stock_import_rows'] loop
-    execute format('alter table public.%I enable row level security', t);
-  end loop;
-end $$;
+alter table public.stock_products enable row level security;
+alter table public.stock_locations enable row level security;
+alter table public.stock_transactions enable row level security;
+alter table public.stock_allocations enable row level security;
+alter table public.stock_imports enable row level security;
+alter table public.stock_import_rows enable row level security;
 
 -- Serialize balance-changing writes per product so two simultaneous dispatches
 -- or allocations cannot both spend the same available quantity.
@@ -102,13 +103,13 @@ as $$
 declare current_balance numeric; reserved numeric; result public.stock_transactions;
 begin
   if p_quantity is null or p_quantity <= 0 or p_quantity > 99999999999.999 then raise exception 'Quantity must be positive and within supported limits.'; end if;
-  if p_transaction_type not in ('opening_stock','received','dispatch','adjustment','transfer') then raise exception 'Unsupported transaction type.'; end if;
+  if p_transaction_type not in ('opening_stock','production','received','dispatch','adjustment','transfer') then raise exception 'Unsupported transaction type.'; end if;
   perform pg_advisory_xact_lock(hashtextextended(p_owner_id::text || ':' || p_product_id::text, 0));
   if not exists(select 1 from public.stock_products where id=p_product_id and owner_id=p_owner_id) then raise exception 'Product not found.'; end if;
   if p_transaction_type='transfer' and (p_source_location_id is null or p_destination_location_id is null or p_source_location_id=p_destination_location_id) then raise exception 'Transfer requires two different locations.'; end if;
   if p_source_location_id is not null and not exists(select 1 from public.stock_locations where id=p_source_location_id and owner_id=p_owner_id) then raise exception 'Source location not found.'; end if;
   if p_destination_location_id is not null and not exists(select 1 from public.stock_locations where id=p_destination_location_id and owner_id=p_owner_id) then raise exception 'Destination location not found.'; end if;
-  select coalesce(sum(case when transaction_type in ('opening_stock','received','adjustment') then quantity when transaction_type='dispatch' then -quantity else 0 end),0)
+  select coalesce(sum(case when transaction_type in ('opening_stock','production','received','adjustment') then quantity when transaction_type='dispatch' then -quantity else 0 end),0)
     into current_balance from public.stock_transactions where owner_id=p_owner_id and product_id=p_product_id;
   select coalesce(sum(allocated_quantity),0) into reserved from public.stock_allocations where owner_id=p_owner_id and product_id=p_product_id and status in ('allocated','pending');
   if p_transaction_type='dispatch' and p_quantity > current_balance-reserved then raise exception 'Dispatch exceeds available stock (% available).', current_balance-reserved; end if;
@@ -128,7 +129,7 @@ begin
   if p_quantity is null or p_quantity <= 0 then raise exception 'Allocation quantity must be positive.'; end if;
   perform pg_advisory_xact_lock(hashtextextended(p_owner_id::text || ':' || p_product_id::text, 0));
   if not exists(select 1 from public.stock_products where id=p_product_id and owner_id=p_owner_id) or not exists(select 1 from public.stock_locations where id=p_location_id and owner_id=p_owner_id) then raise exception 'Product or location not found.'; end if;
-  select coalesce(sum(case when transaction_type in ('opening_stock','received','adjustment') then quantity when transaction_type='dispatch' then -quantity else 0 end),0)
+  select coalesce(sum(case when transaction_type in ('opening_stock','production','received','adjustment') then quantity when transaction_type='dispatch' then -quantity else 0 end),0)
     into current_balance from public.stock_transactions where owner_id=p_owner_id and product_id=p_product_id;
   select coalesce(sum(allocated_quantity),0) into reserved from public.stock_allocations where owner_id=p_owner_id and product_id=p_product_id and status in ('allocated','pending');
   select coalesce((select allocated_quantity from public.stock_allocations where owner_id=p_owner_id and product_id=p_product_id and location_id=p_location_id and allocation_date=p_allocation_date and status in ('allocated','pending')),0) into existing;
