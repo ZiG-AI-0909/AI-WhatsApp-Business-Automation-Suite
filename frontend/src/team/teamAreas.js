@@ -7,6 +7,7 @@ export const AREAS = [
   { key: 'documents', label: 'Documents', note: 'BOQ & quotations, Image extractor' },
   { key: 'proforma', label: 'Proforma', note: 'Proforma invoice maker' },
   { key: 'ask_ai', label: 'Ask AI', note: 'Ask AI' },
+  { key: 'stock', label: 'Stock Management', note: 'Product inventory, stock transactions and location allocations' },
   { key: 'vendor_kyc', label: 'Vendor KYC forms', note: 'Submitted vendor KYC forms and documents (sensitive)' },
   { key: 'technicians', label: 'Technician registrations', note: 'Technician forms, staff & targets, employees' },
   { key: 'storage', label: 'Storage', note: 'Storage monitoring and clean-up' },
@@ -32,6 +33,7 @@ export const VIEW_AREAS = {
   'Submitted Forms': ['vendor_kyc', 'technicians'],
   'Proforma Maker': ['proforma'],
   'Ask AI': ['ask_ai'],
+  'Stock Management': ['stock'],
   Storage: ['storage'],
   Settings: ['settings'],
 }

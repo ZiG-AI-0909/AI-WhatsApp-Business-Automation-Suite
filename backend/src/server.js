@@ -157,6 +157,7 @@ app.use('/api/kyc', requireAuth, require('./middleware/rateLimiterMiddleware').m
 app.use('/api/technicians', requireAuth, require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/technicians'));
 // Storage monitoring / alerts / download + clean up (see routes/storage.js).
 app.use('/api/storage', requireAuth, require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/storage').router);
+app.use('/api/stock', requireAuth, requireModule('stock'), require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/stock'));
 
 app.use('/api', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Route not found' });

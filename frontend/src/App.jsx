@@ -6,6 +6,7 @@ import OnboardingChecklist from './OnboardingChecklist.jsx'
 import WelcomeAuthPage from './WelcomeAuthPage.jsx'
 import ImageExtractorView from './ImageExtractorView.jsx'
 import StorageView from './StorageView.jsx'
+import StockManagementView from './stock/StockManagementView.jsx'
 import { StorageBanner, StorageCard } from './storage/StorageAlerts.jsx'
 import useStorageStatus from './storage/useStorageStatus.js'
 import AskAiView from './AskAiView.jsx'
@@ -51,6 +52,7 @@ const NAV_GROUPS = [
   // Bulk email — sends free through the user's own Gmail / business mailbox.
   { title: 'Email', items: ['Email Campaigns'] },
   { title: 'Documents', items: ['Document Intelligence', 'Image Extractor', 'Submitted Forms'] },
+  { title: 'Operations', items: ['Stock Management'] },
   // Its own entry for every signed-in user (no staff allowlist).
   { title: 'Export', items: ['Proforma Maker'] },
   { title: 'AI tools', items: ['Ask AI'] },
@@ -71,6 +73,7 @@ const NAV_META = {
   'Submitted Forms': { icon: 'receipt', label: 'Submitted forms' },
   'Proforma Maker': { icon: 'invoice' },
   Storage: { icon: 'layers' },
+  'Stock Management': { icon: 'layers' },
   'Ask AI': { icon: 'sparkles' },
   'Knowledge Base': { icon: 'book', label: 'Knowledge base' },
   'WhatsApp Connection': { icon: 'phone', label: 'WhatsApp connection' },
@@ -2117,6 +2120,7 @@ function App() {
     if (activeView === 'Submitted Forms') return <KycSubmissionsView showKyc={teamAccess.permissions.includes('vendor_kyc')} showTechnicians={teamAccess.permissions.includes('technicians')} />
     if (activeView === 'Proforma Maker') return null // kept mounted below
     if (activeView === 'Storage') return <StorageView />
+    if (activeView === 'Stock Management') return <StockManagementView />
     if (activeView === 'Team & access') return <TeamAccessView selfEmail={session?.user?.email} />
     if (activeView === 'Dashboard') return renderDashboard()
 

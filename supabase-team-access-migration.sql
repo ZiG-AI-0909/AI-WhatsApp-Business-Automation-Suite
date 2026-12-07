@@ -2,7 +2,7 @@
 -- Team & access — super admins give each registered account access to
 -- parts of the app, by email, from the "Team & access" screen.
 --
--- Areas (permissions): whatsapp, documents, proforma, ask_ai, vendor_kyc,
+-- Areas (permissions): whatsapp, documents, proforma, ask_ai, stock, vendor_kyc,
 -- technicians, storage, settings. A super admin has every area and manages
 -- the team. The first super admins come from the SUPER_ADMIN_EMAILS env var
 -- on the server (they can never be demoted from the screen); super admins
@@ -28,7 +28,7 @@ create table if not exists public.team_members (
     user_id           uuid primary key references auth.users(id) on delete cascade,
     is_super_admin    boolean not null default false,
     permissions       text[] not null default '{}'
-                      check (permissions <@ array['whatsapp', 'documents', 'proforma', 'ask_ai', 'vendor_kyc', 'technicians', 'storage', 'settings']::text[]),
+                      check (permissions <@ array['whatsapp', 'documents', 'proforma', 'ask_ai', 'stock', 'vendor_kyc', 'technicians', 'storage', 'settings']::text[]),
     personal_workspace boolean not null default false,
     created_at        timestamptz not null default now(),
     updated_at        timestamptz not null default now(),
@@ -36,6 +36,9 @@ create table if not exists public.team_members (
 );
 alter table public.team_members
     add column if not exists personal_workspace boolean not null default false;
+alter table public.team_members drop constraint if exists team_members_permissions_check;
+alter table public.team_members add constraint team_members_permissions_check
+    check (permissions <@ array['whatsapp', 'documents', 'proforma', 'ask_ai', 'stock', 'vendor_kyc', 'technicians', 'storage', 'settings']::text[]);
 
 -- One row: whose data the team works on.
 create table if not exists public.team_settings (

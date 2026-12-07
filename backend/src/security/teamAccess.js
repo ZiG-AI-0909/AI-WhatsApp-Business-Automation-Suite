@@ -15,7 +15,7 @@
 // =============================================================
 const { supabase, isAvailable } = require('../database/supabaseClient');
 
-const MODULES = ['whatsapp', 'documents', 'proforma', 'ask_ai', 'vendor_kyc', 'technicians', 'storage', 'settings'];
+const MODULES = ['whatsapp', 'documents', 'proforma', 'ask_ai', 'vendor_kyc', 'technicians', 'storage', 'settings', 'stock'];
 const KYC_STAFF_MODULES = new Set(['vendor_kyc', 'technicians', 'storage']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Changes made on the screen apply at once (the cache is cleared); this
@@ -120,7 +120,7 @@ async function hasModule(req, module) {
 }
 
 const AREA_LABELS = {
-    whatsapp: 'WhatsApp', documents: 'Documents', proforma: 'Proforma', ask_ai: 'Ask AI',
+    whatsapp: 'WhatsApp', documents: 'Documents', proforma: 'Proforma', ask_ai: 'Ask AI', stock: 'Stock Management',
     vendor_kyc: 'Vendor KYC forms', technicians: 'Technician registrations', storage: 'Storage', settings: 'Settings',
 };
 
