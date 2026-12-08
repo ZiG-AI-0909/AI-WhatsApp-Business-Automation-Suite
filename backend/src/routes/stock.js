@@ -185,18 +185,25 @@ router.post('/allocations', async (req, res) => {
 
 router.patch('/products/:id', async (req, res) => {
   try {
-    const owner = req.user.id, { product_name, category, size, minimum_stock, unit } = req.body || {};
+    const owner = req.user.id, { product_name, minimum_stock, unit } = req.body || {};
     if (!String(product_name || '').trim()) throw new Error('Product name is required.');
-    const updated = await db(supabase.from('stock_products').update({ product_name: String(product_name).trim().slice(0,240), category: String(category || 'Uncategorized').trim().slice(0,100), size: String(size || '').trim().slice(0,80), minimum_stock: num(minimum_stock ?? 0, 'Minimum stock'), unit: String(unit || 'pcs').trim().slice(0,24), updated_at: new Date().toISOString() }).eq('id', req.params.id).eq('owner_id', owner).select().single());
+    const name = String(product_name).trim().slice(0,240);
+    const duplicate = await db(supabase.from('stock_products').select('id').eq('owner_id', owner).eq('product_name', name).neq('id', req.params.id).maybeSingle());
+    if (duplicate) return res.status(409).json({ error: 'That workbook product name is already in inventory.' });
+    const updated = await db(supabase.from('stock_products').update({ product_name: name, minimum_stock: num(minimum_stock ?? 0, 'Minimum stock'), unit: String(unit || 'pcs').trim().slice(0,24), updated_at: new Date().toISOString() }).eq('id', req.params.id).eq('owner_id', owner).select().single());
     return res.json(updated);
   } catch (error) { return fail(res, error, 400); }
 });
 
 router.post('/products', async (req, res) => {
   try {
-    const owner = req.user.id, { product_code, product_name, category, size, minimum_stock, unit } = req.body || {};
-    if (!String(product_code || '').trim() || !String(product_name || '').trim()) throw new Error('Product code and name are required.');
-    const product = await db(supabase.from('stock_products').insert({ owner_id: owner, product_code: String(product_code).trim().slice(0,80), product_name: String(product_name).trim().slice(0,240), category: String(category || 'Uncategorized').trim().slice(0,100), size: String(size || '').trim().slice(0,80), minimum_stock: num(minimum_stock ?? 0, 'Minimum stock'), unit: String(unit || 'pcs').trim().slice(0,24) }).select().single());
+    const owner = req.user.id, { product_name, minimum_stock, unit } = req.body || {};
+    if (!String(product_name || '').trim()) throw new Error('Choose a pipe product name from the workbook list.');
+    const name = String(product_name).trim().slice(0,240);
+    const duplicate = await db(supabase.from('stock_products').select('id').eq('owner_id', owner).eq('product_name', name).maybeSingle());
+    if (duplicate) return res.status(409).json({ error: 'That workbook product name is already in inventory.' });
+    const product_code = `CAT-${crypto.createHash('sha256').update(name.toLocaleLowerCase()).digest('hex').slice(0,20).toUpperCase()}`;
+    const product = await db(supabase.from('stock_products').insert({ owner_id: owner, product_code, product_name: name, category: 'Uncategorized', size: '', minimum_stock: num(minimum_stock ?? 0, 'Minimum stock'), unit: String(unit || 'pcs').trim().slice(0,24) }).select().single());
     return res.status(201).json(product);
   } catch (error) { return fail(res, error, error.code === '23505' ? 409 : 400); }
 });

@@ -1,16 +1,12 @@
 const MOVEMENT_TYPES = new Set(['production', 'received', 'dispatch', 'adjustment'])
 
 export function productPayload(values) {
-  const product_code = String(values.product_code || '').trim()
   const product_name = String(values.product_name || '').trim()
   const minimum_stock = Number(values.minimum_stock || 0)
-  if (!product_code || !product_name) throw new Error('Product code and name are required.')
+  if (!product_name) throw new Error('Choose a pipe product name.')
   if (!Number.isFinite(minimum_stock) || minimum_stock < 0) throw new Error('Minimum stock must be zero or greater.')
   return {
-    product_code,
     product_name,
-    category: String(values.category || 'Uncategorized').trim() || 'Uncategorized',
-    size: String(values.size || '').trim(),
     minimum_stock,
     unit: String(values.unit || 'pcs').trim() || 'pcs',
   }
