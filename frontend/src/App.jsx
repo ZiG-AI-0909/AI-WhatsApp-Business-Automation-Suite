@@ -7,6 +7,7 @@ import WelcomeAuthPage from './WelcomeAuthPage.jsx'
 import ImageExtractorView from './ImageExtractorView.jsx'
 import StorageView from './StorageView.jsx'
 import StockManagementView from './stock/StockManagementView.jsx'
+import OrdersView from './orders/OrdersView.jsx'
 import { StorageBanner, StorageCard } from './storage/StorageAlerts.jsx'
 import useStorageStatus from './storage/useStorageStatus.js'
 import AskAiView from './AskAiView.jsx'
@@ -53,7 +54,7 @@ const NAV_GROUPS = [
   // Bulk email — sends free through the user's own Gmail / business mailbox.
   { title: 'Email', items: ['Email Campaigns'] },
   { title: 'Documents', items: ['Document Intelligence', 'Image Extractor', 'Submitted Forms'] },
-  { title: 'Operations', items: ['Stock Management'] },
+  { title: 'Operations', items: ['Stock Management', 'Orders'] },
   // Its own entry for every signed-in user (no staff allowlist).
   { title: 'Export', items: ['Proforma Maker'] },
   { title: 'AI tools', items: ['Ask AI'] },
@@ -75,6 +76,7 @@ const NAV_META = {
   'Proforma Maker': { icon: 'invoice' },
   Storage: { icon: 'layers' },
   'Stock Management': { icon: 'layers' },
+  Orders: { icon: 'receipt' },
   'Ask AI': { icon: 'sparkles' },
   'Knowledge Base': { icon: 'book', label: 'Knowledge base' },
   'WhatsApp Connection': { icon: 'phone', label: 'WhatsApp connection' },
@@ -2122,6 +2124,7 @@ function App() {
     if (activeView === 'Proforma Maker') return null // kept mounted below
     if (activeView === 'Storage') return <StorageView />
     if (activeView === 'Stock Management') return <StockManagementView />
+    if (activeView === 'Orders') return <OrdersView />
     if (activeView === 'Team & access') return <TeamAccessView selfEmail={session?.user?.email} />
     if (activeView === 'Dashboard') return renderDashboard()
 
@@ -2164,8 +2167,9 @@ function App() {
   useEffect(() => {
     if (!session?.user?.id) return
     const params = new URLSearchParams(window.location.search)
-    if (params.get('view') !== 'storage') return
-    setActiveView('Storage')
+    const target = params.get('view')
+    if (!['storage', 'Orders'].includes(target)) return
+    setActiveView(target === 'storage' ? 'Storage' : 'Orders')
     window.history.replaceState(null, '', window.location.pathname + window.location.hash)
   }, [session?.user?.id])
 

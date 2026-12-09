@@ -115,7 +115,8 @@ app.use('/api/auth', require('./routes/auth'));
 // Must stay above every app.use('/api', requireAuth, …) catch-all mount.
 app.use('/api/public/kyc', require('./routes/kycPublic'));
 app.use('/api/public/technician', require('./routes/technicianPublic'));
-app.use('/api/public/customer-pipe-orders', require('./routes/customerPipeOrdersPublic'));
+const customerPipeOrders = require('./routes/customerPipeOrdersPublic');
+app.use('/api/public/customer-pipe-orders', customerPipeOrders);
 app.use('/api/public/employee-registration', require('./routes/employeePublic'));
 // Staff & Member Login + staff dashboard: own Staff ID + PIN sessions, not Supabase Auth.
 app.use('/api/staff-portal', require('./routes/staffPortal'));
@@ -159,6 +160,7 @@ app.use('/api/technicians', requireAuth, require('./middleware/rateLimiterMiddle
 // Storage monitoring / alerts / download + clean up (see routes/storage.js).
 app.use('/api/storage', requireAuth, require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/storage').router);
 app.use('/api/stock', requireAuth, requireModule('stock'), require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/stock'));
+app.use('/api/customer-pipe-orders', requireAuth, customerPipeOrders.staffRouter);
 
 app.use('/api', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Route not found' });
