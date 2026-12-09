@@ -21,6 +21,7 @@ import VendorKycPage from './VendorKycPage.jsx'
 import TechnicianRegistrationPage from './TechnicianRegistrationPage.jsx'
 import CustomerPipeOrderPage from './CustomerPipeOrderPage.jsx'
 import EmployeeRegistrationPage from './EmployeeRegistrationPage.jsx'
+import FactoryView from './factory/FactoryView.jsx'
 import StaffLoginPage from './StaffLoginPage.jsx'
 import StaffDashboardPage from './StaffDashboardPage.jsx'
 import CopilotPanel from './CopilotPanel.jsx'
@@ -54,7 +55,7 @@ const NAV_GROUPS = [
   // Bulk email — sends free through the user's own Gmail / business mailbox.
   { title: 'Email', items: ['Email Campaigns'] },
   { title: 'Documents', items: ['Document Intelligence', 'Image Extractor', 'Submitted Forms'] },
-  { title: 'Operations', items: ['Stock Management', 'Orders'] },
+  { title: 'Operations', items: ['Stock Management', 'Orders', 'Factory'] },
   // Its own entry for every signed-in user (no staff allowlist).
   { title: 'Export', items: ['Proforma Maker'] },
   { title: 'AI tools', items: ['Ask AI'] },
@@ -77,6 +78,7 @@ const NAV_META = {
   Storage: { icon: 'layers' },
   'Stock Management': { icon: 'layers' },
   Orders: { icon: 'receipt' },
+  Factory: { icon: 'layers' },
   'Ask AI': { icon: 'sparkles' },
   'Knowledge Base': { icon: 'book', label: 'Knowledge base' },
   'WhatsApp Connection': { icon: 'phone', label: 'WhatsApp connection' },
@@ -1700,6 +1702,7 @@ function App() {
   // Team & access (GET /api/team/me): { enforced, super_admin, permissions,
   // email, company_email, personal_workspace }. null until loaded.
   const [teamAccess, setTeamAccess] = useState(null)
+  const [factoryAccess, setFactoryAccess] = useState(null)
   const canWhatsapp = Boolean(teamAccess?.permissions?.includes('whatsapp'))
   // Desktop sidebar collapsed to an icon rail (remembered per browser).
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -1891,6 +1894,15 @@ function App() {
       // Server without Team & access (or unreachable): today's menu. The
       // server still checks every request.
       .catch(() => { if (!cancelled) setTeamAccess({ enforced: false, super_admin: false, permissions: ['whatsapp', 'documents', 'proforma', 'ask_ai', 'settings'] }) })
+    return () => { cancelled = true }
+  }, [session?.user?.id])
+
+  useEffect(() => {
+    if (!session?.user?.id) { setFactoryAccess(null); return }
+    let cancelled = false
+    apiFetch('/factory/access')
+      .then((data) => { if (!cancelled) setFactoryAccess(data) })
+      .catch(() => { if (!cancelled) setFactoryAccess({ enabled:false, can_access:false, roles:[], department_ids:[] }) })
     return () => { cancelled = true }
   }, [session?.user?.id])
 
@@ -2125,6 +2137,7 @@ function App() {
     if (activeView === 'Storage') return <StorageView />
     if (activeView === 'Stock Management') return <StockManagementView />
     if (activeView === 'Orders') return <OrdersView />
+    if (activeView === 'Factory') return <FactoryView />
     if (activeView === 'Team & access') return <TeamAccessView selfEmail={session?.user?.email} />
     if (activeView === 'Dashboard') return renderDashboard()
 
@@ -2148,7 +2161,7 @@ function App() {
 
   // Which pages this account may open (Team & access, GET /api/team/me).
   // The server checks every request; this only shapes the menu.
-  const can = (view) => canOpenView(teamAccess, view)
+  const can = (view) => view === 'Factory' ? Boolean(factoryAccess?.enabled && factoryAccess?.can_access) : canOpenView(teamAccess, view)
   const navGroups = NAV_GROUPS
     .map((group) => ({ ...group, items: group.items.filter(can) }))
     .filter((group) => group.items.length)
@@ -2158,7 +2171,7 @@ function App() {
     if (!teamAccess || can(activeView)) return
     const first = NAV_GROUPS.flatMap((group) => group.items).find(can)
     if (first) setActiveView(first)
-  }, [teamAccess, activeView])
+  }, [teamAccess, factoryAccess, activeView])
 
   // Storage status for everyone signed in (dashboard card + warning banner).
   const storage = useStorageStatus(Boolean(session?.user?.id))
@@ -2264,7 +2277,7 @@ function App() {
       </div>
     )
   }
-  if (teamAccess.enforced && !teamAccess.super_admin && !teamAccess.permissions.length) {
+  if (teamAccess.enforced && !teamAccess.super_admin && !teamAccess.permissions.length && !factoryAccess?.can_access) {
     return (
       <div className="kyc-page tech-page">
         <main className="kyc-main tech-main staff-login-main" id="main-content">
