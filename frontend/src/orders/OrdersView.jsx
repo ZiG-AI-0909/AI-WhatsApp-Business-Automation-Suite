@@ -48,11 +48,11 @@ export default function OrdersView() {
     } catch (e) { setError(e.message || 'Could not export orders.') }
   }
   return <div className="orders-page">
-    <div className="orders-heading"><div><p className="stock-kicker">CUSTOMER ORDERS</p><h2>Orders</h2><p className="muted-copy">Approve new orders to mark them ready for dispatch. Dispatching removes a completed order.</p></div><div className="stock-actions"><button className="secondary-btn" onClick={shareForm}><Icon name="link" size={17}/> Copy enquiry link</button><button className="secondary-btn" onClick={exportOrders}><Icon name="download" size={17}/> Export Excel</button><button className="icon-btn" aria-label="Refresh orders" onClick={refresh}><Icon name="refresh"/></button></div></div>
+    <div className="orders-heading"><div><p className="muted-copy">Review pipe enquiries, approve orders ready for dispatch, and export order details.</p></div><div className="stock-actions"><button className="secondary-btn" onClick={shareForm}><Icon name="link" size={17}/> Copy enquiry link</button><button className="secondary-btn" onClick={exportOrders}><Icon name="download" size={17}/> Export Excel</button><button className="icon-btn" aria-label="Refresh orders" onClick={refresh}><Icon name="refresh"/></button></div></div>
     {error && <div className="notice error" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
     {notice && <div className="notice success" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
-    <section className="orders-full-page"><header className="orders-page-title"><div><p className="stock-kicker">CURRENT ORDERS</p><h3>Customer orders</h3><p className="muted-copy">{orders.length} {orders.length === 1 ? 'order' : 'orders'}</p></div></header>
-      {loading ? <div className="orders-empty">Loading orders…</div> : !orders.length ? <div className="orders-empty">No active customer orders.</div> : <div className="orders-list">{orders.map((order) => {
+    <section className="orders-full-page"><header className="orders-page-title"><div><h3>Customer enquiries</h3><p className="muted-copy">{orders.length} {orders.length === 1 ? 'enquiry' : 'enquiries'}</p></div></header>
+      {loading ? <div className="orders-empty">Loading enquiries…</div> : !orders.length ? <div className="orders-empty">No active enquiries.</div> : <div className="orders-list">{orders.map((order) => {
         const approved = order.status === 'approved'
         return <article className={`orders-card${approved ? ' is-approved' : ''}`} key={order.id}>
           <div className="orders-card-actions"><details className="orders-details"><summary className="orders-summary"><strong>{order.customer_name}</strong><span>{order.reference}</span></summary><div className="orders-expanded">
