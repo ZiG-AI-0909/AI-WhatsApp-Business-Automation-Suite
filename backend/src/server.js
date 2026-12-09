@@ -179,6 +179,10 @@ app.use('/api/factory/reports', requireAuth, (req, res, next) => {
   if (process.env.FACTORY_MODULE_ENABLED !== 'true') return res.status(404).json({ error: 'Factory ERP is not enabled.', code: 'FACTORY_MODULE_DISABLED' });
   next();
 }, require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/factoryReports'));
+app.use('/api/factory/production', requireAuth, (req, res, next) => {
+  if (process.env.FACTORY_MODULE_ENABLED !== 'true') return res.status(404).json({ error: 'Factory ERP is not enabled.', code: 'FACTORY_MODULE_DISABLED' });
+  next();
+}, require('./middleware/rateLimiterMiddleware').aiExtractLimiter, require('./routes/factoryProduction'));
 
 app.use('/api', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Route not found' });

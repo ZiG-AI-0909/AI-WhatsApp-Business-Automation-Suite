@@ -1,8 +1,8 @@
 const express = require('express');
 const multer = require('multer');
-const axios = require('axios');
 const ExcelJS = require('exceljs');
 const db = require('../database/db');
+const { nvidiaVisionCompletion } = require('../ai/nvidiaVisionClient');
 const { respondIfInvalidUpload, validateUploadBuffer } = require('../middleware/fileValidation');
 const { parseJsonField } = require('../utils/jsonField');
 
@@ -196,12 +196,7 @@ function enrichFromText(lead, text) {
 }
 
 async function extractWithNvidia(file) {
-  const key = process.env.NVIDIA_API_KEY || process.env.AI_API_KEY;
-  if (!key) throw new Error('NVIDIA_API_KEY is not configured on the server.');
-  const baseURL = process.env.NVIDIA_BASE_URL || process.env.AI_BASE_URL || 'https://integrate.api.nvidia.com/v1';
-  const model = process.env.NVIDIA_STRUCTURED_MODEL || 'meta/llama-3.2-11b-vision-instruct';
   const imageUrl = `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
-  const requestConfig = { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', 'Content-Type': 'application/json' }, timeout: 90000 };
 
   // OCR is best-effort here: when the Nemotron endpoint is down we fall
   // through to the vision model, which reads the image directly. The OCR
@@ -229,30 +224,20 @@ Return each lead using this exact shape:
 
 OCR transcription:
 ${rawText}`;
-  const payload = {
-    model,
-    stream: false,
-    response_format: { type: 'json_object' },
-    frequency_penalty: 0,
-    presence_penalty: 0,
-    temperature: 0.1,
-    max_tokens: 1600,
-    top_p: 1,
-    messages: [{ role: 'user', content: rawText.trim()
+  const messages = [{ role: 'user', content: rawText.trim()
       ? prompt
-      : [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: imageUrl } }] }],
-  };
-  const response = await axios.post(`${baseURL}/chat/completions`, payload, requestConfig);
+      : [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: imageUrl } }] }];
+  const response = await nvidiaVisionCompletion({ messages, maxTokens: 1600, timeoutMs: 90000 });
   try {
-    const normalized = normalizeResponse(response.data?.choices?.[0]?.message?.content);
-    return { leads: coerceLeadArray(normalized).map((lead) => enrichFromText(lead, rawText)), rawResponse: response.data?.choices?.[0]?.message?.content };
+    const normalized = normalizeResponse(response.content);
+    return { leads: coerceLeadArray(normalized).map((lead) => enrichFromText(lead, rawText)), rawResponse: response.content };
   } catch {
-    payload.response_format = undefined;
-    payload.messages[0].content = [{ type: 'text', text: 'Extract all visible business leads. Return JSON only. Output either one lead object or an array of lead objects using the exact keys: business_name, phone_numbers, emails, website, address, city, state, country, postal_code, business_category, contact_person, social_links, raw_text, confidence.' }];
-    if (!rawText.trim()) payload.messages[0].content.push({ type: 'image_url', image_url: { url: imageUrl } });
-    const retry = await axios.post(`${baseURL}/chat/completions`, payload, requestConfig);
-    const normalized = normalizeResponse(retry.data?.choices?.[0]?.message?.content);
-    return { leads: coerceLeadArray(normalized).map((lead) => enrichFromText(lead, rawText)), rawResponse: retry.data?.choices?.[0]?.message?.content };
+    const retryMessages = [{ role: 'user', content: [{ type: 'text', text: 'Extract all visible business leads. Return JSON only. Output either one lead object or an array of lead objects using the exact keys: business_name, phone_numbers, emails, website, address, city, state, country, postal_code, business_category, contact_person, social_links, raw_text, confidence.' }] }];
+    if (rawText.trim()) retryMessages[0].content[0].text += `\n\nOCR transcription:\n${rawText}`;
+    else retryMessages[0].content.push({ type: 'image_url', image_url: { url: imageUrl } });
+    const retry = await nvidiaVisionCompletion({ messages: retryMessages, maxTokens: 1600, timeoutMs: 90000, responseFormat: false });
+    const normalized = normalizeResponse(retry.content);
+    return { leads: coerceLeadArray(normalized).map((lead) => enrichFromText(lead, rawText)), rawResponse: retry.content };
   }
 }
 

@@ -109,6 +109,8 @@ const ENDPOINT_TIMEOUT_MS = {
   // (PROFORMA_OCR_BUDGET_MS / PROFORMA_EXTRACT_BUDGET_MS) + margin.
   '/proforma/upload/ocr': 120000,
   '/proforma/upload/extract': 120000,
+  '/factory/production/extract': 180000,
+  '/factory/production/drafts': 120000,
 }
 
 function timeoutForPath(path) {

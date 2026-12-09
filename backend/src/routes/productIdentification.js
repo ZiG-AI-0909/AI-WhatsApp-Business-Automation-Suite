@@ -1,6 +1,6 @@
 const express = require('express');
 const multer = require('multer');
-const axios = require('axios');
+const { nvidiaVisionCompletion } = require('../ai/nvidiaVisionClient');
 const db = require('../database/db');
 const { respondIfInvalidUpload } = require('../middleware/fileValidation');
 const { parseJsonField } = require('../utils/jsonField');
@@ -65,10 +65,6 @@ function normalizeResponse(content) {
  * extraction prompt/schema for product photos.
  */
 async function identifyWithNvidia(file) {
-    const key = process.env.NVIDIA_API_KEY || process.env.AI_API_KEY;
-    if (!key) throw new Error('NVIDIA_API_KEY is not configured on the server.');
-    const baseURL = process.env.NVIDIA_BASE_URL || process.env.AI_BASE_URL || 'https://integrate.api.nvidia.com/v1';
-    const model = process.env.NVIDIA_STRUCTURED_MODEL || 'meta/llama-3.2-11b-vision-instruct';
     const imageUrl = `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
 
     const prompt = `You are helping a pipe company's sales team identify a product from a photo. This is a SUGGESTION for manual verification, not a certain fact — never state certainty.
@@ -85,29 +81,12 @@ Rules:
 - confidence: 0 to 1, how confident the category guess is.
 - Never invent markings that are not visible. If the photo is too unclear, say so in condition_notes and set confidence low.`;
 
-    const response = await axios.post(
-        `${baseURL}/chat/completions`,
-        {
-            model,
-            stream: false,
-            response_format: { type: 'json_object' },
-            temperature: 0.1,
-            max_tokens: 800,
-            top_p: 1,
-            messages: [{
-                role: 'user',
-                content: [
-                    { type: 'text', text: prompt },
-                    { type: 'image_url', image_url: { url: imageUrl } },
-                ],
-            }],
-        },
-        {
-            headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-            timeout: 90000,
-        }
-    );
-    return normalizeResponse(response.data?.choices?.[0]?.message?.content);
+    const response = await nvidiaVisionCompletion({
+        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: imageUrl } }] }],
+        maxTokens: 800,
+        timeoutMs: 90000,
+    });
+    return normalizeResponse(response.content);
 }
 
 // POST /api/image-extractor/identify — analyze one product photo.
