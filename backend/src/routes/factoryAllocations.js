@@ -7,7 +7,7 @@ const { supabase } = require('../database/supabaseClient')
 const { requireFactoryAccess } = require('../factory/factoryAccess')
 const { checkDb } = require('../factory/factoryService')
 const { scopeDepartments } = require('./factoryRouteUtils')
-const { validateAllocationInput } = require('../factory/factoryAllocation')
+const { validateAllocationInput, machineOperatorConflict } = require('../factory/factoryAllocation')
 
 const router = express.Router()
 const view = requireFactoryAccess()
@@ -16,6 +16,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function fail(res, error) {
   console.error('[factory allocations]', error.message)
+  if (error.code === '23P01') return res.status(409).json({ error: 'That allocation overlaps an existing operator or employee assignment.', code: 'FACTORY_ALLOCATION_OVERLAP' })
   return res.status(error.status || 500).json({ error: error.status ? error.message : 'Factory allocation request failed.', code: error.code || 'FACTORY_ALLOCATION_FAILED' })
 }
 
@@ -55,9 +56,15 @@ router.post('/', supervisor, async (req, res) => {
   try {
     const body = req.body || {}
     const input = { ...body, idempotency_key: body.idempotency_key || crypto.randomUUID() }
+    const prior = checkDb(await supabase.from('factory_machine_allocations').select('*').eq('supervisor_id', req.factory.userId).eq('idempotency_key', input.idempotency_key).maybeSingle(), 'Could not check allocation retry')
+    if (prior) return res.json({ allocation: prior, already_allocated: true })
     const errors = validateAllocationInput(input)
     if (errors.length) return res.status(400).json({ error: errors.join('. ') })
     if (!req.factory.isAdmin && !req.factory.departmentIds.includes(input.department_id)) return res.status(403).json({ error: 'You cannot allocate employees in this department.' })
+    if (input.assigned_role === 'operator' && input.machine_id) {
+      const existing = checkDb(await supabase.from('factory_machine_allocations').select('machine_id,assigned_role,start_at,end_at,voided_at').eq('machine_id', input.machine_id).eq('assigned_role', 'operator').is('voided_at', null), 'Could not check current machine operator') || []
+      if (machineOperatorConflict(input, existing)) return res.status(409).json({ error: 'This machine already has an operator allocated during that time. Work areas may have multiple operators.', code: 'FACTORY_MACHINE_OPERATOR_CONFLICT' })
+    }
     const result = checkDb(await supabase.rpc('factory_allocate', { p_actor_id: req.factory.userId, p_data: input }), 'Could not allocate employee')
     return res.status(201).json({ allocation: result })
   } catch (error) { return fail(res, error) }
@@ -66,8 +73,13 @@ router.post('/', supervisor, async (req, res) => {
 router.post('/transfer', supervisor, async (req, res) => {
   try {
     const body = req.body || {}
-    if (!body.employee_id || !body.transfer_at || !body.idempotency_key || (!body.machine_id && !body.work_area_id)) return res.status(400).json({ error: 'Employee, destination, transfer time and idempotency key are required.' })
-    if (!req.factory.isAdmin && body.department_id && !req.factory.departmentIds.includes(body.department_id)) return res.status(403).json({ error: 'You cannot transfer employees outside your departments.' })
+    if (!body.employee_id || !body.department_id || !body.transfer_at || !body.idempotency_key || (!body.machine_id && !body.work_area_id)) return res.status(400).json({ error: 'Employee, department, destination, transfer time and idempotency key are required.' })
+    if (!req.factory.isAdmin && !req.factory.departmentIds.includes(body.department_id)) return res.status(403).json({ error: 'You cannot transfer employees outside your departments.' })
+    const active = checkDb(await supabase.from('factory_machine_allocations').select('assigned_role,department_id').eq('employee_id', body.employee_id).eq('department_id', body.department_id).is('end_at', null).is('voided_at', null).maybeSingle(), 'Could not check active allocation')
+    if (active?.assigned_role === 'operator' && body.machine_id) {
+      const existing = checkDb(await supabase.from('factory_machine_allocations').select('employee_id,machine_id,assigned_role,start_at,end_at,voided_at').eq('machine_id', body.machine_id).eq('assigned_role', 'operator').is('voided_at', null).neq('employee_id', body.employee_id), 'Could not check destination operator') || []
+      if (machineOperatorConflict({ machine_id: body.machine_id, assigned_role: 'operator', start_at: body.transfer_at }, existing)) return res.status(409).json({ error: 'The destination machine already has an operator during that time.', code: 'FACTORY_MACHINE_OPERATOR_CONFLICT' })
+    }
     const result = checkDb(await supabase.rpc('factory_transfer', { p_actor_id: req.factory.userId, p_data: body }), 'Could not transfer employee')
     return res.json({ allocation: result })
   } catch (error) { return fail(res, error) }

@@ -79,13 +79,12 @@ do $$ begin
       where (voided_at is null);
   end if;
 end $$;
-do $$ begin
-  if not exists(select 1 from pg_constraint where conname='factory_allocations_machine_one_operator') then
-    alter table public.factory_machine_allocations add constraint factory_allocations_machine_one_operator
-      exclude using gist ((coalesce(machine_id,work_area_id)) with =, tstzrange(start_at,coalesce(end_at,'infinity'::timestamptz),'[)') with &&)
-      where (voided_at is null and assigned_role='operator');
-  end if;
-end $$;
+-- Recreate idempotently: only physical machine targets allow one overlapping operator.
+-- Work areas are team assignments and may have multiple operators/helpers together.
+alter table public.factory_machine_allocations drop constraint if exists factory_allocations_machine_one_operator;
+alter table public.factory_machine_allocations add constraint factory_allocations_machine_one_operator
+  exclude using gist (machine_id with =, tstzrange(start_at,coalesce(end_at,'infinity'::timestamptz),'[)') with &&)
+  where (voided_at is null and assigned_role='operator' and machine_id is not null);
 
 create table if not exists public.factory_allocation_events (
   id uuid primary key default gen_random_uuid(),
