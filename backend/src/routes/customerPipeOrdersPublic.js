@@ -14,14 +14,18 @@ const fail = (res, error, status = 400) => res.status(status).json({ error: erro
 staffRouter.use(requireModule('orders'), mutationLimiter);
 staffRouter.get('/', async (_req, res) => {
   if (!isAvailable()) return res.status(503).json({ error: 'Orders are temporarily unavailable.' });
-  const { data, error } = await supabase.from('customer_pipe_orders').select('id,reference,customer_name,mobile,email,delivery_location,items,remarks,status,submitted_at,updated_at').order('submitted_at', { ascending: false });
+  const cleanup = await supabase.from('customer_pipe_orders').delete().eq('status', 'dispatched');
+  if (cleanup.error) return fail(res, cleanup.error, 500);
+  const { data, error } = await supabase.from('customer_pipe_orders').select('id,reference,customer_name,mobile,email,delivery_location,items,remarks,status,submitted_at,updated_at').in('status', ['received', 'approved']).order('submitted_at', { ascending: false });
   if (error) return fail(res, error, 500);
   return res.json({ orders: (data || []).map(priceOrder) });
 });
 staffRouter.get('/export/excel', async (_req, res) => {
   if (!isAvailable()) return res.status(503).json({ error: 'Orders are temporarily unavailable.' });
   try {
-    const { data, error } = await supabase.from('customer_pipe_orders').select('reference,customer_name,mobile,email,delivery_location,items,remarks,status,submitted_at').order('submitted_at', { ascending: false });
+    const cleanup = await supabase.from('customer_pipe_orders').delete().eq('status', 'dispatched');
+    if (cleanup.error) throw cleanup.error;
+    const { data, error } = await supabase.from('customer_pipe_orders').select('reference,customer_name,mobile,email,delivery_location,items,remarks,status,submitted_at').in('status', ['received', 'approved']).order('submitted_at', { ascending: false });
     if (error) throw error;
     const orders = (data || []).map(priceOrder);
     const workbook = new ExcelJS.Workbook();
@@ -59,11 +63,11 @@ staffRouter.get('/export/excel', async (_req, res) => {
     summary.addRow(['Order Stage', 'Order Count', 'Estimated Total (INR)', 'Orders Missing Price']);
     summary.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
     summary.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } };
-    for (const [key, label] of [['received','Order Received'],['approved','Order Approved'],['dispatched','Order Dispatched']]) {
+    for (const [key, label] of [['received','Order Received'],['approved','Order Approved']]) {
       const rows = orders.filter((order) => order.status === key);
       summary.addRow([label, rows.length, rows.reduce((sum, order) => sum + (order.estimated_total ?? 0), 0), rows.filter((order) => order.estimated_total == null).length]);
     }
-    summary.addRow(['All stages', orders.length, orders.reduce((sum, order) => sum + (order.estimated_total ?? 0), 0), orders.filter((order) => order.estimated_total == null).length]);
+    summary.addRow(['Active orders', orders.length, orders.reduce((sum, order) => sum + (order.estimated_total ?? 0), 0), orders.filter((order) => order.estimated_total == null).length]);
     summary.columns = [{ width: 24 }, { width: 16 }, { width: 26 }, { width: 24 }];
     summary.getColumn(3).numFmt = '₹#,##0.00';
     const buffer = await workbook.xlsx.writeBuffer();
@@ -73,11 +77,21 @@ staffRouter.get('/export/excel', async (_req, res) => {
 });
 staffRouter.patch('/:id/status', async (req, res) => {
   const status = clean(req.body?.status, 20);
-  if (!['received','approved','dispatched'].includes(status)) return res.status(400).json({ error: 'Choose Received, Approved, or Dispatched.' });
-  const { data, error } = await supabase.from('customer_pipe_orders').update({ status, updated_at: new Date().toISOString() }).eq('id', req.params.id).select('id,reference,status,updated_at').maybeSingle();
+  if (!['approved','dispatched'].includes(status)) return res.status(400).json({ error: 'Choose Approve order or Dispatch order.' });
+  if (status === 'dispatched') {
+    const { data, error } = await supabase.from('customer_pipe_orders').delete().eq('id', req.params.id).eq('status', 'approved').select('id,reference').maybeSingle();
+    if (error) return fail(res, error, 500);
+    if (!data) return res.status(409).json({ error: 'Only an approved order can be dispatched. It may already be completed.' });
+    return res.json({ completed: true, order: data });
+  }
+  const { data, error } = await supabase.from('customer_pipe_orders').update({ status: 'approved', updated_at: new Date().toISOString() }).eq('id', req.params.id).eq('status', 'received').select('id,reference,status,updated_at').maybeSingle();
   if (error) return fail(res, error, 500);
-  if (!data) return res.status(404).json({ error: 'Order not found.' });
-  return res.json({ order: data });
+  if (data) return res.json({ order: data });
+  const existing = await supabase.from('customer_pipe_orders').select('id,reference,status,updated_at').eq('id', req.params.id).maybeSingle();
+  if (existing.error) return fail(res, existing.error, 500);
+  if (!existing.data) return res.status(404).json({ error: 'Order not found.' });
+  if (existing.data.status !== 'approved') return res.status(409).json({ error: 'This order can no longer be approved.' });
+  return res.json({ order: existing.data });
 });
 router.post('/', kycSubmitLimiter, async (req, res) => {
   if (!isAvailable()) return res.status(503).json({ error: 'Order requests are temporarily unavailable.' });
