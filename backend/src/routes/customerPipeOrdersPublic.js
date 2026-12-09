@@ -4,6 +4,8 @@ const { supabase, isAvailable } = require('../database/supabaseClient');
 const { kycSubmitLimiter } = require('../middleware/rateLimiterMiddleware');
 const { requireModule } = require('../security/teamAccess');
 const { mutationLimiter } = require('../middleware/rateLimiterMiddleware');
+const ExcelJS = require('exceljs');
+const { priceOrder } = require('../orders/orderPricing');
 
 const router = express.Router();
 const staffRouter = express.Router();
@@ -14,7 +16,60 @@ staffRouter.get('/', async (_req, res) => {
   if (!isAvailable()) return res.status(503).json({ error: 'Orders are temporarily unavailable.' });
   const { data, error } = await supabase.from('customer_pipe_orders').select('id,reference,customer_name,mobile,email,delivery_location,items,remarks,status,submitted_at,updated_at').order('submitted_at', { ascending: false });
   if (error) return fail(res, error, 500);
-  return res.json({ orders: data || [] });
+  return res.json({ orders: (data || []).map(priceOrder) });
+});
+staffRouter.get('/export/excel', async (_req, res) => {
+  if (!isAvailable()) return res.status(503).json({ error: 'Orders are temporarily unavailable.' });
+  try {
+    const { data, error } = await supabase.from('customer_pipe_orders').select('reference,customer_name,mobile,email,delivery_location,items,remarks,status,submitted_at').order('submitted_at', { ascending: false });
+    if (error) throw error;
+    const orders = (data || []).map(priceOrder);
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Sudarshan Pipes';
+    const sheet = workbook.addWorksheet('Customer Orders');
+    sheet.columns = [
+      { header: 'Order Reference', key: 'reference', width: 18 }, { header: 'Order Stage', key: 'status', width: 20 },
+      { header: 'Received At', key: 'submitted_at', width: 22 }, { header: 'Customer', key: 'customer_name', width: 26 },
+      { header: 'Mobile', key: 'mobile', width: 16 }, { header: 'Email', key: 'email', width: 28 },
+      { header: 'Delivery Address', key: 'delivery_location', width: 38 }, { header: 'Class', key: 'pipe_class', width: 20 },
+      { header: 'Inches', key: 'inches', width: 12 }, { header: 'Quantity', key: 'quantity', width: 13 },
+      { header: 'Unit', key: 'unit', width: 14 }, { header: 'Pieces per Bundle', key: 'pieces_per_bundle', width: 18 },
+      { header: 'MRP per 3m Piece (INR)', key: 'rate_per_piece', width: 23 }, { header: 'Line Total (INR)', key: 'line_total', width: 18 },
+      { header: 'Order Total (INR)', key: 'order_total', width: 18 }, { header: 'Additional Requirements', key: 'remarks', width: 40 },
+    ];
+    sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } };
+    for (const order of orders) {
+      for (const item of order.items) sheet.addRow({
+        reference: order.reference, status: ({ received: 'Order Received', approved: 'Order Approved', dispatched: 'Order Dispatched' })[order.status] || order.status,
+        submitted_at: order.submitted_at ? new Date(order.submitted_at) : null, customer_name: order.customer_name,
+        mobile: order.mobile, email: order.email, delivery_location: order.delivery_location,
+        pipe_class: item.pipe_class, inches: Number(item.inches), quantity: Number(item.quantity),
+        unit: item.unit === 'pcs' ? 'Pieces' : 'Bundles', pieces_per_bundle: item.pieces_per_bundle,
+        rate_per_piece: item.rate_per_piece, line_total: item.line_total, order_total: order.estimated_total,
+        remarks: order.remarks,
+      });
+    }
+    sheet.views = [{ state: 'frozen', ySplit: 1 }];
+    sheet.autoFilter = { from: 'A1', to: 'P1' };
+    for (const row of sheet.iterateRows({ includeEmpty: false })) {
+      for (const column of ['M', 'N', 'O']) row.getCell(column.charCodeAt(0) - 64).numFmt = '₹#,##0.00';
+    }
+    const summary = workbook.addWorksheet('Stage Summary');
+    summary.addRow(['Order Stage', 'Order Count', 'Estimated Total (INR)', 'Orders Missing Price']);
+    summary.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    summary.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } };
+    for (const [key, label] of [['received','Order Received'],['approved','Order Approved'],['dispatched','Order Dispatched']]) {
+      const rows = orders.filter((order) => order.status === key);
+      summary.addRow([label, rows.length, rows.reduce((sum, order) => sum + (order.estimated_total ?? 0), 0), rows.filter((order) => order.estimated_total == null).length]);
+    }
+    summary.addRow(['All stages', orders.length, orders.reduce((sum, order) => sum + (order.estimated_total ?? 0), 0), orders.filter((order) => order.estimated_total == null).length]);
+    summary.columns = [{ width: 24 }, { width: 16 }, { width: 26 }, { width: 24 }];
+    summary.getColumn(3).numFmt = '₹#,##0.00';
+    const buffer = await workbook.xlsx.writeBuffer();
+    res.setHeader('Content-Disposition', 'attachment; filename="customer-orders.xlsx"');
+    return res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(buffer));
+  } catch (error) { return fail(res, error, 500); }
 });
 staffRouter.patch('/:id/status', async (req, res) => {
   const status = clean(req.body?.status, 20);

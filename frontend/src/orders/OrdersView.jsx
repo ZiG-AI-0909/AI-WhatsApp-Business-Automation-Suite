@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { apiFetch } from '../api.js'
+import { apiFetch, apiFetchRaw } from '../api.js'
 import Icon from '../components/Icon.jsx'
 import './orders.css'
 
 const STAGES = [
-  { key: 'received', label: 'Order Received' },
-  { key: 'approved', label: 'Order Approved' },
-  { key: 'dispatched', label: 'Order Dispatched' },
+  { key: 'received', label: '1. Order Received' },
+  { key: 'approved', label: '2. Order Approved' },
+  { key: 'dispatched', label: '3. Order Dispatched' },
 ]
 const qty = (value) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 }).format(Number(value || 0))
 const dateLabel = (value) => value ? new Date(value).toLocaleString('en-IN') : '—'
@@ -39,10 +39,18 @@ export default function OrdersView() {
     try { await navigator.clipboard.writeText(url); setNotice('Customer order enquiry link copied.') }
     catch { window.prompt('Copy this customer order enquiry link:', url) }
   }
+  const exportOrders = async () => {
+    try {
+      const response = await apiFetchRaw('/customer-pipe-orders/export/excel')
+      if (!response.ok) throw new Error('Could not export orders.')
+      const blob = await response.blob(); const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'customer-orders.xlsx'; anchor.click(); URL.revokeObjectURL(url)
+    } catch (e) { setError(e.message || 'Could not export orders.') }
+  }
   return <div className="orders-page">
-    <div className="orders-heading"><div><p className="stock-kicker">CUSTOMER ORDERS</p><h2>Orders</h2><p className="muted-copy">Review customer pipe enquiries and track their progress.</p></div><div className="stock-actions"><button className="secondary-btn" onClick={shareForm}><Icon name="link" size={17}/> Copy enquiry link</button><button className="icon-btn" aria-label="Refresh orders" onClick={refresh}><Icon name="refresh"/></button></div></div>
+    <div className="orders-heading"><div><p className="stock-kicker">CUSTOMER ORDERS</p><h2>Orders</h2><p className="muted-copy">Review customer pipe enquiries, calculated estimates, and order progress. Rates use the supplied 04 Dec 2026 price list (MRP per 3 m piece, including GST).</p></div><div className="stock-actions"><button className="secondary-btn" onClick={shareForm}><Icon name="link" size={17}/> Copy enquiry link</button><button className="secondary-btn" onClick={exportOrders}><Icon name="download" size={17}/> Export Excel</button><button className="icon-btn" aria-label="Refresh orders" onClick={refresh}><Icon name="refresh"/></button></div></div>
     {error && <div className="notice error" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
     {notice && <div className="notice success" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
-    {loading ? <div className="panel orders-empty">Loading orders…</div> : <div className="orders-board">{STAGES.map((stage) => <section className="orders-column" key={stage.key}><header><h3>{stage.label}</h3><span>{byStage[stage.key].length}</span></header>{byStage[stage.key].length === 0 ? <p className="orders-empty">No orders in this stage.</p> : byStage[stage.key].map((order) => <article className="orders-card" key={order.id}><div className="orders-card-top"><strong>{order.customer_name}</strong><span>{order.reference}</span></div><p className="orders-contact">{order.mobile}{order.email ? ` · ${order.email}` : ''}</p><p className="orders-address">{order.delivery_location}</p><div className="orders-items">{(order.items || []).map((item, index) => <div className="orders-item" key={`${item.pipe_class}-${item.inches}-${index}`}><strong>{item.inches}″ · {item.pipe_class}</strong><span>{qty(item.quantity)} {item.unit === 'pcs' ? 'Pieces' : 'Bundles'}</span></div>)}</div>{order.remarks && <p className="orders-remarks">{order.remarks}</p>}<small className="orders-date">Received {dateLabel(order.submitted_at)}</small><label className="orders-stage-select">Order stage<select value={order.status} disabled={busyId === order.id} onChange={(event) => updateStage(order, event.target.value)}>{STAGES.map((option) => <option value={option.key} key={option.key}>{option.label}</option>)}</select></label></article>)}</section>)}</div>}
+    {loading ? <div className="panel orders-empty">Loading orders…</div> : <div className="orders-board">{STAGES.map((stage) => <section className="orders-column" key={stage.key}><header><h3>{stage.label}</h3><span>{byStage[stage.key].length}</span></header>{byStage[stage.key].length === 0 ? <p className="orders-empty">No orders in this stage.</p> : byStage[stage.key].map((order) => <article className="orders-card" key={order.id}><div className="orders-card-top"><strong>{order.customer_name}</strong><span>{order.reference}</span></div><p className="orders-contact">{order.mobile}{order.email ? ` · ${order.email}` : ''}</p><p className="orders-address">{order.delivery_location}</p><div className="orders-items">{(order.items || []).map((item, index) => <div className="orders-item orders-priced-item" key={`${item.pipe_class}-${item.inches}-${index}`}><strong>{item.inches}″ · {item.pipe_class}</strong><span>{qty(item.quantity)} {item.unit === 'pcs' ? 'Pieces' : `Bundles (${item.pieces_per_bundle ?? '—'} pcs/bundle)`}</span><small>{item.rate_per_piece == null ? 'Rate unavailable for this class and size' : `₹${qty(item.rate_per_piece)} / piece · Line total ₹${qty(item.line_total)}`}</small></div>)}</div>{order.estimated_total == null ? <p className="orders-total unavailable">Estimated total unavailable for one or more items</p> : <p className="orders-total">Estimated order total <strong>₹{qty(order.estimated_total)}</strong></p>}{order.remarks && <p className="orders-remarks">{order.remarks}</p>}<small className="orders-date">Received {dateLabel(order.submitted_at)}</small><label className="orders-stage-select">Order stage<select value={order.status} disabled={busyId === order.id} onChange={(event) => updateStage(order, event.target.value)}>{STAGES.map((option) => <option value={option.key} key={option.key}>{option.label}</option>)}</select></label></article>)}</section>)}</div>}
   </div>
 }
