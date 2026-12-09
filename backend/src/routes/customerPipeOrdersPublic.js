@@ -1,0 +1,25 @@
+const express = require('express');
+const crypto = require('crypto');
+const { supabase, isAvailable } = require('../database/supabaseClient');
+const { kycSubmitLimiter } = require('../middleware/rateLimiterMiddleware');
+
+const router = express.Router();
+const clean = (value, max) => String(value || '').trim().slice(0, max);
+router.post('/', kycSubmitLimiter, async (req, res) => {
+  if (!isAvailable()) return res.status(503).json({ error: 'Order requests are temporarily unavailable.' });
+  const body = req.body || {};
+  const customer_name = clean(body.customer_name, 120);
+  const mobile = clean(body.mobile, 16).replace(/\D/g, '');
+  const email = clean(body.email, 180).toLowerCase() || null;
+  const delivery_location = clean(body.delivery_location, 500);
+  const items = Array.isArray(body.items) ? body.items.slice(0, 30).map((item) => ({ product_name: clean(item?.product_name, 240), quantity: Number(item?.quantity), unit: clean(item?.unit, 24) })) : [];
+  const remarks = clean(body.remarks, 1000) || null;
+  if (customer_name.length < 2 || !/^[6-9]\d{9}$/.test(mobile) || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || delivery_location.length < 4 || !items.length || items.some((item) => item.product_name.length < 2 || !Number.isFinite(item.quantity) || item.quantity <= 0 || item.quantity > 999999999 || Math.round(item.quantity * 1000) !== item.quantity * 1000 || !['pcs','lengths','meters','bundles'].includes(item.unit))) return res.status(400).json({ error: 'Please check your name, 10-digit mobile, delivery location, pipe details and quantity.' });
+  const reference = `PO-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  try {
+    const { data, error } = await supabase.from('customer_pipe_orders').insert({ reference, customer_name, mobile, email, delivery_location, items, remarks, submitter_ip: req.ip, submitter_user_agent: clean(req.get('user-agent'), 500) }).select('reference').single();
+    if (error) throw error;
+    return res.status(201).json({ ok: true, reference: data.reference });
+  } catch (error) { console.error('[customer-pipe-order] save failed:', error.message); return res.status(500).json({ error: 'Your enquiry could not be saved. Please try again.' }); }
+});
+module.exports = router;

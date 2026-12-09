@@ -115,6 +115,7 @@ app.use('/api/auth', require('./routes/auth'));
 // Must stay above every app.use('/api', requireAuth, …) catch-all mount.
 app.use('/api/public/kyc', require('./routes/kycPublic'));
 app.use('/api/public/technician', require('./routes/technicianPublic'));
+app.use('/api/public/customer-pipe-orders', require('./routes/customerPipeOrdersPublic'));
 app.use('/api/public/employee-registration', require('./routes/employeePublic'));
 // Staff & Member Login + staff dashboard: own Staff ID + PIN sessions, not Supabase Auth.
 app.use('/api/staff-portal', require('./routes/staffPortal'));

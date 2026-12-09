@@ -31,6 +31,11 @@ export default function StockManagementView() {
   const [selectedProduct, setSelectedProduct] = useState(null)
   const [movementProductId, setMovementProductId] = useState('')
   const [productName, setProductName] = useState('')
+  const shareOrderForm = async () => {
+    const url = `${window.location.origin}/customer-pipe-order`
+    try { await navigator.clipboard.writeText(url); setNotice('Customer pipe order form link copied.') }
+    catch { window.prompt('Copy this customer pipe order form link:', url) }
+  }
 
   const refresh = async () => {
     setLoading(true); setError('')
@@ -98,7 +103,7 @@ export default function StockManagementView() {
   }
 
   return <div className="stock-page">
-    <div className="stock-heading"><div><p className="stock-kicker">INVENTORY OPERATIONS</p><h2>Stock Management</h2><p className="muted-copy">Track product balances, production, dispatches and location allocations.</p></div><div className="stock-actions"><button className="secondary-btn" onClick={() => { setDialog('import'); setPreview(null) }}><Icon name="upload" size={17}/> Import Excel</button><button className="secondary-btn" onClick={exportReport}><Icon name="download" size={17}/> Export</button><button className="secondary-btn" onClick={() => { setSelectedProduct(null); setProductName(''); setDialog('product') }}><Icon name="plus" size={17}/> Add product</button><button className="primary-btn" onClick={() => { setMovementProductId(''); setDialog('transaction') }}><Icon name="plus" size={17}/> Record movement</button><button className="icon-btn" aria-label="Refresh stock" onClick={refresh}><Icon name="refresh"/></button></div></div>
+    <div className="stock-heading"><div><p className="stock-kicker">INVENTORY OPERATIONS</p><h2>Stock Management</h2><p className="muted-copy">Track product balances, production, dispatches and location allocations.</p></div><div className="stock-actions"><button className="secondary-btn" onClick={shareOrderForm}><Icon name="link" size={17}/> Share pipe order form</button><button className="secondary-btn" onClick={() => { setDialog('import'); setPreview(null) }}><Icon name="upload" size={17}/> Import Excel</button><button className="secondary-btn" onClick={exportReport}><Icon name="download" size={17}/> Export</button><button className="secondary-btn" onClick={() => { setSelectedProduct(null); setProductName(''); setDialog('product') }}><Icon name="plus" size={17}/> Add product</button><button className="primary-btn" onClick={() => { setMovementProductId(''); setDialog('transaction') }}><Icon name="plus" size={17}/> Record movement</button><button className="icon-btn" aria-label="Refresh stock" onClick={refresh}><Icon name="refresh"/></button></div></div>
     {error && <div className="notice error" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
     {notice && <div className="notice success" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
     <div className="stock-kpis">{kpis.map(([label, value, note], i) => <article className={`stock-kpi stock-kpi-${i}`} key={label}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>)}</div>
