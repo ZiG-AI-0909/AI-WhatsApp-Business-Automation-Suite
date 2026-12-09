@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiFetch } from '../api.js'
 import Icon from '../components/Icon.jsx'
+import FactoryPhase4Views from './FactoryPhase4Views.jsx'
 import './factory.css'
 
 const ROLE_OPTIONS = ['admin','supervisor','production_staff','hr_attendance','viewer']
 const PRIMARY_ROLES = ['operator','helper','supervisor','staff','other']
 const EMPLOYMENT = ['permanent','temporary','contract','unspecified']
-const TABS = ['Overview','Departments','Employees','Machines','Shifts','Workbook import','Access']
+const TABS = ['Overview','Live now','Allocation board','Attendance','Employee machine time','Departments','Employees','Machines','Shifts','Workbook import','Access']
 
 function useFactoryApi() {
   return useCallback(async (path, options = {}) => {
@@ -198,10 +199,12 @@ export default function FactoryView() {
 
   return (
     <div className="factory-workspace">
-      <div className="factory-heading"><div><p className="eyebrow">FACTORY ERP</p><h2>Factory setup</h2><p className="muted-copy">Set up the workforce and equipment foundation for hours, material usage, and production reporting.</p></div><span className="factory-phase-badge">Phase 2 · Masters &amp; import</span></div>
+      <div className="factory-heading"><div><p className="eyebrow">FACTORY ERP</p><h2>Factory operations</h2><p className="muted-copy">Track shift attendance, machine assignments, and employee machine time.</p></div><span className="factory-phase-badge">Phase 4 · Attendance &amp; allocation</span></div>
       {error && <div className="notice error" role="alert">{error}</div>}
       {notice && <div className="notice success" role="status">{notice}</div>}
       <div className="factory-tabs" role="tablist" aria-label="Factory sections">{TABS.filter((item)=>item!=='Access'||canAdmin).filter((item)=>canAdmin||!['Departments','Shifts','Workbook import'].includes(item)).map((item)=><button key={item} type="button" role="tab" aria-selected={tab===item} className={tab===item?'active':''} onClick={()=>setTab(item)}>{item}</button>)}</div>
+
+      {['Live now','Allocation board','Attendance','Employee machine time'].includes(tab)&&<FactoryPhase4Views tab={tab} departments={departments} employees={employees} machines={machines} shifts={shifts} roles={access?.roles||[]} />}
 
       {tab==='Overview'&&<>
         <div className="factory-stats"><Stat label="Departments" value={departments.length} note="Register workbook"/><Stat label="Employees" value={employeeCount} note="Imported workforce"/><Stat label="Machines & work areas" value={machineCount} note="Department equipment"/><Stat label="Shifts" value={shifts.length} note="12-hour schedule"/></div>

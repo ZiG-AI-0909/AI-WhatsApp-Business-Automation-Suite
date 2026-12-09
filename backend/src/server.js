@@ -167,6 +167,18 @@ app.use('/api/factory', requireAuth, (req, res, next) => {
     if (process.env.FACTORY_MODULE_ENABLED !== 'true') return res.status(404).json({ error: 'Factory ERP is not enabled.', code: 'FACTORY_MODULE_DISABLED' });
     next();
 }, require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/factory'));
+app.use('/api/factory/attendance', requireAuth, (req, res, next) => {
+  if (process.env.FACTORY_MODULE_ENABLED !== 'true') return res.status(404).json({ error: 'Factory ERP is not enabled.', code: 'FACTORY_MODULE_DISABLED' });
+  next();
+}, require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/factoryAttendance'));
+app.use('/api/factory/allocations', requireAuth, (req, res, next) => {
+  if (process.env.FACTORY_MODULE_ENABLED !== 'true') return res.status(404).json({ error: 'Factory ERP is not enabled.', code: 'FACTORY_MODULE_DISABLED' });
+  next();
+}, require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/factoryAllocations'));
+app.use('/api/factory/reports', requireAuth, (req, res, next) => {
+  if (process.env.FACTORY_MODULE_ENABLED !== 'true') return res.status(404).json({ error: 'Factory ERP is not enabled.', code: 'FACTORY_MODULE_DISABLED' });
+  next();
+}, require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/factoryReports'));
 
 app.use('/api', requireAuth, (req, res) => {
     res.status(404).json({ error: 'Route not found' });
@@ -241,6 +253,19 @@ async function startServer() {
             .catch(error => console.error('[boot] email campaign resume failed:', error.message));
         schedulerService.startPolling(io);
         require('./storage/storageJobs').start(io);
+        if (process.env.FACTORY_MODULE_ENABLED === 'true') {
+            const { supabase, isAvailable } = require('./database/supabaseClient');
+            const closeExpiredFactoryAllocations = async () => {
+                if (!isAvailable() || !supabase) return;
+                try {
+                    const { error } = await supabase.rpc('factory_close_expired_allocations', { p_actor_id: null, p_now: new Date().toISOString() });
+                    if (error && !/function .* does not exist|schema cache/i.test(error.message || '')) console.error('[factory] allocation auto-close failed:', error.message);
+                } catch (error) { console.error('[factory] allocation auto-close failed:', error.message); }
+            };
+            closeExpiredFactoryAllocations();
+            const factoryAllocationTimer = setInterval(closeExpiredFactoryAllocations, 60 * 1000);
+            factoryAllocationTimer.unref?.();
+        }
         server.listen(PORT, () => {
             console.log(`🚀 Sudarshan Pipes AI Assistant API started on http://localhost:${PORT}`);
             console.log('📱 WhatsApp sessions: per-user (lazy) — users connect via their own QR.');
