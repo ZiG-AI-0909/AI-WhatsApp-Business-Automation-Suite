@@ -119,8 +119,10 @@ function groupProductionOrders(orders) {
 }
 
 async function productionQueue(status) {
+  // Select all columns so the production page keeps loading even if the
+  // optional Bill To / GST / pincode migration has not been applied yet.
   const { data, error } = await supabase.from('customer_pipe_orders')
-    .select('id,reference,customer_name,mobile,email,delivery_location,billing_address,shipping_address,gst_number,pincode,items,remarks,status,submitted_at,updated_at')
+    .select('*')
     .eq('status', status).order('updated_at', { ascending: true });
   if (error) throw error;
   return (data || []).map(priceOrder);

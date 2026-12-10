@@ -16,7 +16,7 @@ staffRouter.get('/', async (_req, res) => {
   if (!isAvailable()) return res.status(503).json({ error: 'Orders are temporarily unavailable.' });
   const cleanup = await supabase.from('customer_pipe_orders').delete().eq('status', 'dispatched');
   if (cleanup.error) return fail(res, cleanup.error, 500);
-  const { data, error } = await supabase.from('customer_pipe_orders').select('id,reference,customer_name,mobile,email,delivery_location,billing_address,shipping_address,gst_number,pincode,items,remarks,status,submitted_at,updated_at').in('status', ['received', 'approved']).order('submitted_at', { ascending: false });
+  const { data, error } = await supabase.from('customer_pipe_orders').select('*').in('status', ['received', 'approved']).order('submitted_at', { ascending: false });
   if (error) return fail(res, error, 500);
   return res.json({ orders: (data || []).map(priceOrder) });
 });
@@ -25,7 +25,7 @@ staffRouter.get('/export/excel', async (_req, res) => {
   try {
     const cleanup = await supabase.from('customer_pipe_orders').delete().eq('status', 'dispatched');
     if (cleanup.error) throw cleanup.error;
-    const { data, error } = await supabase.from('customer_pipe_orders').select('reference,customer_name,mobile,email,delivery_location,billing_address,shipping_address,gst_number,pincode,items,remarks,status,submitted_at').in('status', ['received', 'approved']).order('submitted_at', { ascending: false });
+    const { data, error } = await supabase.from('customer_pipe_orders').select('*').in('status', ['received', 'approved']).order('submitted_at', { ascending: false });
     if (error) throw error;
     const orders = (data || []).map(priceOrder);
     const workbook = new ExcelJS.Workbook();

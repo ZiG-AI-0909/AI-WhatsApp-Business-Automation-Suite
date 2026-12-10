@@ -43,3 +43,14 @@
 .production-remarks p{margin:0 0 6px;font-size:12px}
 .production-remarks p span{margin-right:8px;color:var(--text-muted);font-size:10px;font-weight:750;text-transform:uppercase}
 @media(max-width:720px){.production-sheet-head{flex-direction:column;padding:15px}.production-sheet-head .stock-actions{width:100%;justify-content:stretch}}
+
+/* All approved parties merged into one production requirement */
+.production-combined{margin-bottom:18px;border-color:var(--accent-border)}
+.production-combined .stock-subhead{align-items:flex-end;background:var(--accent-soft)}
+.production-combined .stock-subhead h3{margin:2px 0 4px;font-size:18px}
+.production-combined-total{text-align:right;white-space:nowrap}
+.production-combined-total strong{display:block;color:var(--accent-text);font-size:22px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.production-combined-total span{color:var(--text-muted);font-size:11px;font-weight:650}
+.production-combined-table td{white-space:nowrap}
+.production-combined-table .production-combined-parties{max-width:340px;overflow:hidden;text-overflow:ellipsis;color:var(--text-muted);font-size:11px;white-space:normal}
+@media(max-width:720px){.production-combined .stock-subhead{align-items:flex-start;flex-direction:column;gap:8px}.production-combined-total{text-align:left}}

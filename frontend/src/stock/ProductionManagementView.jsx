@@ -14,6 +14,51 @@ const validDate = (value) => value && !Number.isNaN(new Date(value).getTime()) ?
 const dayLabel = (value) => validDate(value) ? IST_DATE.format(new Date(value)) : '—'
 const timeLabel = (value) => validDate(value) ? IST_TIME.format(new Date(value)) : '—'
 
+// Merge every approved party's pipe lines into one production requirement so
+// the factory can see the total pieces to produce across all businesses.
+function combinedPipeChart(groups) {
+  const rows = new Map()
+  for (const group of groups) {
+    for (const item of group.items || []) {
+      const key = `${item.inches || ''}|${item.pipe_class || ''}`
+      if (!rows.has(key)) rows.set(key, { inches: item.inches, pipe_class: item.pipe_class, bundles: 0, pieces: 0, parties: new Set() })
+      const row = rows.get(key)
+      if (item.unit === 'bundles') row.bundles += Number(item.quantity) || 0
+      row.pieces += Number(item.pieces) || 0
+      row.parties.add(group.party)
+    }
+  }
+  return [...rows.values()].map((row) => ({ ...row, parties: [...row.parties] }))
+    .sort((a, b) => Number(a.inches) - Number(b.inches) || String(a.pipe_class).localeCompare(String(b.pipe_class)))
+}
+
+function CombinedProduction({ groups }) {
+  const rows = combinedPipeChart(groups)
+  const totalPieces = rows.reduce((sum, row) => sum + row.pieces, 0)
+  const enquiries = groups.reduce((sum, group) => sum + group.order_count, 0)
+  return <section className="stock-panel production-combined">
+    <div className="stock-subhead">
+      <div><p className="stock-kicker">ALL PARTIES TOGETHER</p><h3>Total pipe production required</h3><p className="muted-copy">Every approved party is combined below, so the factory produces the total quantity of each size and class in one chart.</p></div>
+      <div className="production-combined-total"><strong>{qty(totalPieces)} pcs</strong><span>{groups.length} {groups.length === 1 ? 'party' : 'parties'} · {enquiries} {enquiries === 1 ? 'enquiry' : 'enquiries'}</span></div>
+    </div>
+    <div className="stock-table-wrap">
+      <table className="stock-table production-table production-combined-table">
+        <thead><tr><th>Pipe size</th><th>Class</th><th className="num">Bundles</th><th className="num">Pieces to produce</th><th>Parties</th></tr></thead>
+        <tbody>
+          {rows.map((row) => <tr key={`${row.inches}|${row.pipe_class}`}>
+            <td>{row.inches ? `${row.inches}″` : '—'}</td>
+            <td>{row.pipe_class || '—'}</td>
+            <td className="num">{row.bundles ? qty(row.bundles) : '—'}</td>
+            <td className="num"><strong>{qty(row.pieces)} pcs</strong></td>
+            <td className="production-combined-parties">{row.parties.join(', ')}</td>
+          </tr>)}
+          <tr className="production-party-total"><td colSpan={3}>Total across all parties</td><td className="num">{qty(totalPieces)} pcs</td><td/></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
+
 function PartyList({ groups, ready, busy, onOpen, onAction, onExport }) {
   return <div className="stock-table-wrap">
     <table className="stock-table production-table">
@@ -154,7 +199,9 @@ export default function ProductionManagementView() {
     {notice && <div className="notice success" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
     {selectedGroup
       ? <section className="stock-panel"><PartySheet group={selectedGroup} ready={selected.ready} busy={busy} onBack={() => setSelected(null)} onApprove={approveForDispatch} onDispatch={dispatchReadyGroup} onExport={exportParty}/></section>
-      : <section className="stock-panel">
+      : <>
+        {productionGroups.length > 0 && <CombinedProduction groups={productionGroups}/>}
+        <section className="stock-panel">
         <div className="stock-subhead">
           <div><h3>Approved for production</h3><p className="muted-copy">Click a business name to open its production sheet with dates, timings and every pipe line.</p></div>
           <span className="production-count">{productionGroups.length} {productionGroups.length === 1 ? 'business' : 'businesses'}</span>
@@ -171,6 +218,7 @@ export default function ProductionManagementView() {
           </div>
           <PartyList groups={readyGroups} ready busy={busy} onOpen={(group) => setSelected({ party: group.party, ready: true })} onAction={dispatchReadyGroup} onExport={exportParty}/>
         </section>}
-      </section>}
+        </section>
+      </>}
   </div>
 }
