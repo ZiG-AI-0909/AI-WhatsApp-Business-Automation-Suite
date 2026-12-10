@@ -154,10 +154,16 @@ router.post('/production-queue/approve-dispatch', async (req, res) => {
 });
 
 // Party-wise production sheet: one summary and one merged line sheet per party.
-router.get('/production-queue/export', async (_req, res) => {
+// Passing status=ready_for_dispatch (and optionally party=) exports a single
+// party that is already approved for dispatch.
+router.get('/production-queue/export', async (req, res) => {
   if (!isAvailable()) return res.status(503).json({ error: 'Supabase is not configured.' });
   try {
-    const groups = groupProductionOrders(await productionQueue('approved'));
+    const status = req.query.status === 'ready_for_dispatch' ? 'ready_for_dispatch' : 'approved';
+    let groups = groupProductionOrders(await productionQueue(status));
+    const party = String(req.query.party || '').trim();
+    if (party) groups = groups.filter((group) => partyKey(group.party) === partyKey(party));
+    if (!groups.length) return res.status(404).json({ error: 'Nothing to export for this party.' });
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Sudarshan Pipes';
     const headerStyle = (row) => { row.font = { bold: true, color: { argb: 'FFFFFFFF' } }; row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } }; row.alignment = { vertical: 'middle' }; };

@@ -14,7 +14,7 @@ const validDate = (value) => value && !Number.isNaN(new Date(value).getTime()) ?
 const dayLabel = (value) => validDate(value) ? IST_DATE.format(new Date(value)) : '—'
 const timeLabel = (value) => validDate(value) ? IST_TIME.format(new Date(value)) : '—'
 
-function PartyList({ groups, ready, busy, onOpen, onAction }) {
+function PartyList({ groups, ready, busy, onOpen, onAction, onExport }) {
   return <div className="stock-table-wrap">
     <table className="stock-table production-table">
       <thead><tr><th>Business name</th><th>Mobile</th><th>Enquiries</th><th>Total pieces</th><th>Estimated value</th><th>Latest approval</th><th/></tr></thead>
@@ -26,16 +26,16 @@ function PartyList({ groups, ready, busy, onOpen, onAction }) {
         <td>{money(group.estimated_total)}</td>
         <td>{dayLabel(group.latest_approval)}<small>{timeLabel(group.latest_approval)}</small></td>
         <td className="production-row-action">{ready
-          ? <button className="production-dispatch-btn" onClick={() => onAction(group)} disabled={busy}>Dispatched</button>
+          ? <><button className="secondary-btn production-export-btn" onClick={() => onExport(group)} disabled={busy}>Export Excel</button><button className="production-dispatch-btn" onClick={() => onAction(group)} disabled={busy}>Dispatched</button></>
           : <button className="production-approve-btn" onClick={() => onAction(group)} disabled={busy}>Approve for dispatch</button>}</td>
       </tr>)}</tbody>
     </table>
   </div>
 }
 
-function PartySheet({ group, ready, busy, onBack, onApprove, onDispatch }) {
+function PartySheet({ group, ready, busy, onBack, onApprove, onDispatch, onExport }) {
   return <div className="production-sheet">
-    <div className="production-sheet-head">
+    <div className={`production-sheet-head${ready ? ' ready' : ''}`}>
       <div>
         <p className="stock-kicker">{ready ? 'APPROVED FOR DISPATCH' : 'PRODUCTION SHEET'}</p>
         <h2>{group.party}</h2>
@@ -45,7 +45,7 @@ function PartySheet({ group, ready, busy, onBack, onApprove, onDispatch }) {
         <button className="secondary-btn production-back" onClick={onBack}>← All parties</button>
         <Badge tone="success" dot>{group.order_count === 1 ? '1 enquiry' : `${group.order_count} enquiries merged`}</Badge>
         {ready
-          ? <button className="production-dispatch-btn" onClick={() => onDispatch(group)} disabled={busy}>Dispatched</button>
+          ? <><button className="secondary-btn production-export-btn" onClick={() => onExport(group)} disabled={busy}>Export Excel</button><button className="production-dispatch-btn" onClick={() => onDispatch(group)} disabled={busy}>Dispatched</button></>
           : <button className="production-approve-btn" onClick={() => onApprove(group)} disabled={busy}>Approve for dispatch</button>}
       </div>
     </div>
@@ -126,8 +126,8 @@ export default function ProductionManagementView() {
     try {
       await request('/stock/production-queue/approve-dispatch', { ids: group.orders.map((order) => order.id) })
       await loadProductionQueue()
-      setSelected({ party: group.party, ready: true })
-      setNotice(`${group.party} approved for dispatch.`)
+      setSelected(null)
+      setNotice(`${group.party} approved for dispatch and moved to the green dispatch list.`)
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
   const dispatchReadyGroup = async (group) => {
@@ -140,17 +140,20 @@ export default function ProductionManagementView() {
       setNotice(`${group.party} marked as dispatched. ${result.dispatched === 1 ? '1 enquiry' : `${result.dispatched} enquiries`} removed.`)
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
-  const exportProductionQueue = async () => {
-    setError('')
-    try { await downloadResponse(await apiFetchRaw('/stock/production-queue/export'), 'production-queue-by-party.xlsx') } catch (e) { setError(e.message || 'Could not export the production queue.') }
+  const exportParty = async (group) => {
+    setError(''); setNotice('')
+    try {
+      const response = await apiFetchRaw(`/stock/production-queue/export?status=ready_for_dispatch&party=${encodeURIComponent(group.party)}`)
+      await downloadResponse(response, `${group.party.replace(/[^\w.-]+/g, '-')}-dispatch.xlsx`)
+    } catch (e) { setError(e.message || 'Could not export this party.') }
   }
 
   return <div className="stock-page">
-    <div className="stock-heading"><div><p className="stock-kicker">PRODUCTION OPERATIONS</p><h2>Production Management</h2><p className="muted-copy">Enquiries approved for production are listed by business name. Open a business to see its full sheet, then approve it for dispatch.</p></div><div className="stock-actions"><button className="secondary-btn" onClick={shareOrderForm}><Icon name="link" size={17}/> Share pipe order form</button><button className="secondary-btn" onClick={exportProductionQueue} disabled={!productionGroups.length && !readyGroups.length}><Icon name="download" size={17}/> Export party-wise Excel</button><button className="icon-btn" aria-label="Refresh production queue" onClick={refresh}><Icon name="refresh"/></button></div></div>
+    <div className="stock-heading"><div><p className="stock-kicker">PRODUCTION OPERATIONS</p><h2>Production Management</h2><p className="muted-copy">Enquiries approved for production are listed by business name. Open a business to see its full sheet, then approve it for dispatch.</p></div><div className="stock-actions"><button className="secondary-btn" onClick={shareOrderForm}><Icon name="link" size={17}/> Share pipe order form</button><button className="icon-btn" aria-label="Refresh production queue" onClick={refresh}><Icon name="refresh"/></button></div></div>
     {error && <div className="notice error" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
     {notice && <div className="notice success" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
     {selectedGroup
-      ? <section className="stock-panel"><PartySheet group={selectedGroup} ready={selected.ready} busy={busy} onBack={() => setSelected(null)} onApprove={approveForDispatch} onDispatch={dispatchReadyGroup}/></section>
+      ? <section className="stock-panel"><PartySheet group={selectedGroup} ready={selected.ready} busy={busy} onBack={() => setSelected(null)} onApprove={approveForDispatch} onDispatch={dispatchReadyGroup} onExport={exportParty}/></section>
       : <section className="stock-panel">
         <div className="stock-subhead">
           <div><h3>Approved for production</h3><p className="muted-copy">Click a business name to open its production sheet with dates, timings and every pipe line.</p></div>
@@ -166,7 +169,7 @@ export default function ProductionManagementView() {
             <div><h3>Approved for dispatch</h3><p className="muted-copy">These businesses are produced and waiting to leave. Clicking Dispatched deletes their enquiries from this list.</p></div>
             <span className="production-count">{readyGroups.length} {readyGroups.length === 1 ? 'business' : 'businesses'}</span>
           </div>
-          <PartyList groups={readyGroups} ready busy={busy} onOpen={(group) => setSelected({ party: group.party, ready: true })} onAction={dispatchReadyGroup}/>
+          <PartyList groups={readyGroups} ready busy={busy} onOpen={(group) => setSelected({ party: group.party, ready: true })} onAction={dispatchReadyGroup} onExport={exportParty}/>
         </section>}
       </section>}
   </div>

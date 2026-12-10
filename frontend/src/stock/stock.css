@@ -4,7 +4,7 @@
 .production-table tbody tr.production-party-row:hover td{background:var(--surface-raised,var(--bg))}
 .production-party-link{padding:0;border:0;background:none;color:var(--accent,#3578d4);font:inherit;font-size:12px;font-weight:750;cursor:pointer;text-align:left}
 .production-party-link:hover{text-decoration:underline}
-.production-row-action{text-align:right}
+.production-row-action{text-align:right;white-space:nowrap}.production-row-action .secondary-btn,.production-sheet-head .secondary-btn{padding:6px 12px;font-size:11px}.production-row-action button+button{margin-left:6px}
 .production-count{padding:5px 10px;border:1px solid var(--border);border-radius:999px;color:var(--muted);font-size:11px;font-weight:700;white-space:nowrap}
 .production-approve-btn,.production-dispatch-btn{padding:7px 14px;border-radius:999px;color:#fff;font:inherit;font-size:11px;font-weight:750;cursor:pointer;white-space:nowrap}
 .production-approve-btn{border:1px solid #21805b;background:#21805b}
@@ -12,6 +12,9 @@
 .production-approve-btn:disabled,.production-dispatch-btn:disabled{opacity:.55;cursor:default}
 .production-ready-section{margin-top:24px;border-top:1px solid var(--border);padding-top:4px}
 .production-ready-table tbody tr.production-party-row td,.production-ready-section tbody tr.production-party-row td{background:#e6f4ea}
+.production-ready-section tbody tr.production-party-row:hover td{background:#d7ecdd}
+.production-ready-section .production-party-link{color:#17603f}
+.production-ready-section .production-count{border-color:#9fd3b0;background:#f1f9f3;color:#17603f}
 .production-ready-section .stock-subhead h3{color:#21805b}
 .production-sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:20px;border-bottom:1px solid var(--border)}
 .production-sheet-head h2{margin:3px 0 5px;font-size:24px;letter-spacing:-.03em}
@@ -25,3 +28,4 @@
 .production-remarks p{margin:0 0 6px;font-size:12px}
 .production-remarks p span{margin-right:8px;color:var(--muted);font-size:10px;font-weight:750;text-transform:uppercase}
 @media(max-width:720px){.production-sheet-head{flex-direction:column;padding:15px}.production-sheet-head .stock-actions{width:100%;justify-content:stretch}}
+.production-sheet-head.ready{background:#e6f4ea;border-left:3px solid #21805b}
