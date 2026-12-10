@@ -120,7 +120,7 @@ function groupProductionOrders(orders) {
 
 async function productionQueue(status) {
   const { data, error } = await supabase.from('customer_pipe_orders')
-    .select('id,reference,customer_name,mobile,email,delivery_location,items,remarks,status,submitted_at,updated_at')
+    .select('id,reference,customer_name,mobile,email,delivery_location,billing_address,shipping_address,gst_number,pincode,items,remarks,status,submitted_at,updated_at')
     .eq('status', status).order('updated_at', { ascending: true });
   if (error) throw error;
   return (data || []).map(priceOrder);
