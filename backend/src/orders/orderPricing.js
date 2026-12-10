@@ -15,7 +15,9 @@ const PRICE = {
 function priceItem(item) {
   const entry = PRICE[String(item.inches)]?.[String(item.pipe_class)];
   const quantity = Number(item.quantity) || 0;
-  if (!entry) return { ...item, rate_per_piece: null, pieces_per_bundle: null, line_total: null };
+  // Keep any price captured with the enquiry when the current list has no
+  // matching size/class, instead of blanking the amount on the production sheet.
+  if (!entry) return { ...item, rate_per_piece: item.rate_per_piece ?? null, pieces_per_bundle: item.pieces_per_bundle ?? null, line_total: item.line_total ?? null };
   const [rate_per_piece, pieces_per_bundle] = entry;
   const line_total = Math.round(quantity * rate_per_piece * (item.unit === 'bundles' ? pieces_per_bundle : 1) * 100) / 100;
   return { ...item, rate_per_piece, pieces_per_bundle, line_total };

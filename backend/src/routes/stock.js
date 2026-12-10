@@ -171,6 +171,59 @@ router.get('/production-queue/export', async (req, res) => {
     const totalStyle = (row) => { row.font = { bold: true }; row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } }; };
     const money = '₹#,##0.00';
 
+    // A party that is ready for dispatch exports as one detailed sheet: the
+    // business contact block, every enquiry line with its rate, and the party
+    // total. This is what the operator hands to the dispatch desk.
+    if (party) {
+      const group = groups[0];
+      const detailed = workbook.addWorksheet('Production Sheet');
+      detailed.columns = [
+        { key: 'reference', width: 16 }, { key: 'date', width: 13 }, { key: 'time', width: 11 },
+        { key: 'size', width: 12 }, { key: 'pipe_class', width: 18 }, { key: 'quantity', width: 11 },
+        { key: 'unit', width: 11 }, { key: 'pieces', width: 10 }, { key: 'rate_per_piece', width: 19 },
+        { key: 'line_total', width: 19 },
+      ];
+      const title = detailed.addRow([group.party]);
+      detailed.mergeCells('A1:J1');
+      title.font = { bold: true, size: 16 };
+      title.height = 26;
+      const emails = [...new Set(group.orders.map((order) => order.email).filter(Boolean))];
+      const locations = [...new Set(group.orders.map((order) => order.delivery_location).filter(Boolean))];
+      detailed.addRow([`Mobile: ${group.mobiles.join(', ') || '—'}${emails.length ? `   ·   Email: ${emails.join(', ')}` : ''}`]);
+      detailed.mergeCells('A2:J2');
+      detailed.addRow([locations.length ? `Delivery location: ${locations.join(' · ')}` : 'Delivery location: —']);
+      detailed.mergeCells('A3:J3');
+      detailed.addRow([`Approved for dispatch   ·   ${group.order_count} ${group.order_count === 1 ? 'enquiry' : 'enquiries'}   ·   ${group.pieces_total} pcs   ·   ${group.references.join(', ')}`]);
+      detailed.mergeCells('A4:J4');
+      [2, 3, 4].forEach((row) => { detailed.getRow(row).font = { color: { argb: 'FF44546A' } }; });
+      const head = detailed.addRow(['Enquiry', 'Date', 'Time', 'Pipe size', 'Class', 'Quantity', 'Unit', 'Pieces', 'Rate / piece (INR)', 'Line total (INR)']);
+      headerStyle(head);
+      for (const order of group.orders) {
+        const approvedAt = order.updated_at || order.submitted_at ? new Date(order.updated_at || order.submitted_at) : null;
+        for (const item of order.items || []) {
+          const pieces = item.unit === 'bundles' ? Number(item.quantity) * (Number(item.pieces_per_bundle) || 0) : Number(item.quantity);
+          detailed.addRow({
+            reference: order.reference, date: approvedAt, time: approvedAt,
+            size: item.inches ? `${item.inches}"` : '—', pipe_class: item.pipe_class,
+            quantity: Number(item.quantity), unit: item.unit === 'bundles' ? 'Bundles' : 'Pieces',
+            pieces, rate_per_piece: item.rate_per_piece, line_total: item.line_total,
+          });
+        }
+      }
+      const totalRow = detailed.addRow(['Party total', '', '', '', '', '', '', group.pieces_total, '', group.estimated_total]);
+      totalStyle(totalRow);
+      detailed.getColumn(2).numFmt = 'dd-mmm-yyyy';
+      detailed.getColumn(3).numFmt = 'hh:mm AM/PM';
+      detailed.getColumn(9).numFmt = money;
+      detailed.getColumn(10).numFmt = money;
+      detailed.views = [{ state: 'frozen', ySplit: 5 }];
+      const slug = String(group.party).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'party';
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="production-sheet-${slug}-${new Date().toISOString().slice(0, 10)}.xlsx"`);
+      await workbook.xlsx.write(res);
+      return res.end();
+    }
+
     const summary = workbook.addWorksheet('Party Summary');
     summary.columns = [
       { header: 'Party name', key: 'party', width: 34 },

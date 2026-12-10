@@ -1135,6 +1135,10 @@ p.scan-note { flex-direction: row; align-items: flex-start; }
   .tech-header .theme-toggle { display: none; }
   .tech-lang-btn { min-width: 56px; padding: 0 var(--space-2); }
 }
+.kyc-add-item.secondary-btn { border-color: var(--success-border); background: var(--success-bg); color: var(--success-text); }
+.kyc-add-item.secondary-btn:hover:not(:disabled) { border-color: var(--success); box-shadow: 0 0 0 3px var(--success-bg); }
+.kyc-remove-item.secondary-btn { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-text); }
+.kyc-remove-item.secondary-btn:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-bg); box-shadow: 0 0 0 3px var(--danger-bg); }
 .kyc-forms-stack { display: flex; flex-direction: column; gap: var(--space-8); }
 .tech-list { padding-top: var(--space-6); border-top: 1px solid var(--border-subtle); }
 /* Staff registrations & targets (TechnicianStaffView) */
