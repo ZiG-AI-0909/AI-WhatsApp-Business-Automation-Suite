@@ -201,7 +201,7 @@ router.patch('/shifts/:id', adminOnly, async (req,res)=>{
     if (!time.test(String(start||'')) || !time.test(String(end||'')) || start.slice(0,5)===end.slice(0,5)) return res.status(400).json({error:'Enter distinct shift start and end times in 24-hour format.'})
     if (typeof body.crosses_midnight!=='boolean' || body.crosses_midnight !== (start.slice(0,5)>end.slice(0,5))) return res.status(400).json({error:'Crosses midnight must match the entered shift times.'})
     const update={start_time:start,end_time:end,crosses_midnight:body.crosses_midnight,updated_at:new Date().toISOString(),updated_by:req.factory.userId}
-    for(const field of ['grace_minutes','break_minutes','regular_minutes']) if(Object.hasOwn(body,field)){
+    for(const field of ['grace_minutes','early_out_tolerance_minutes','break_minutes','regular_minutes']) if(Object.hasOwn(body,field)){
       const value=body[field]===''||body[field]===null?null:Number(body[field])
       if(value!==null&&(!Number.isInteger(value)||value<0||(field==='regular_minutes'&&value===0)))return res.status(400).json({error:`Enter a valid ${field.replace('_',' ')} value or leave it blank.`})
       update[field]=value

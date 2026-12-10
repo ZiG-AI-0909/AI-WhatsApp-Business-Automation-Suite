@@ -29,7 +29,7 @@ test('supervisor department scope only permits explicitly granted departments', 
 
 test('live endpoint enforces department scope and uses no realtime service', () => {
   const route = fs.readFileSync(path.resolve(__dirname, '../../routes/factoryAttendance.js'), 'utf8')
-  const view = fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/factory/FactoryPhase4Views.jsx'), 'utf8')
+  const view = fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/factory/FactoryAttendanceViews.jsx'), 'utf8')
   assert.match(route, /router\.get\('\/live', requireFactoryAccess\(\)/)
   assert.match(route, /scopeDepartments\(req, req\.query\.department_id\)/)
   assert.match(view, /setInterval\(load, 30000\)/)

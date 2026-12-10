@@ -163,6 +163,13 @@ app.use('/api/stock', requireAuth, requireModule('stock'), require('./middleware
 app.use('/api/customer-pipe-orders', requireAuth, customerPipeOrders.staffRouter);
 // Factory ERP is deployed dark. Its independent role and department checks
 // live in the factory router; it does not use stock/team workspace ownership.
+// HR attendance ingestion is machine-to-machine: no portal session, a
+// per-source API key instead. Must be registered before the authenticated
+// factory mounts so the key check runs first.
+app.use('/api/factory/ingest', (req, res, next) => {
+    if (process.env.FACTORY_MODULE_ENABLED !== 'true') return res.status(404).json({ error: 'Factory ERP is not enabled.', code: 'FACTORY_MODULE_DISABLED' });
+    next();
+}, require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/factoryPunchIngest'));
 app.use('/api/factory', requireAuth, (req, res, next) => {
     if (process.env.FACTORY_MODULE_ENABLED !== 'true') return res.status(404).json({ error: 'Factory ERP is not enabled.', code: 'FACTORY_MODULE_DISABLED' });
     next();
