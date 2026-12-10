@@ -1,0 +1,173 @@
+import { useEffect, useState } from 'react'
+import { apiFetch, apiFetchRaw } from '../api.js'
+import Icon from '../components/Icon.jsx'
+import Badge from '../components/Badge.jsx'
+import { downloadResponse } from '../utils/download.js'
+import './stock.css'
+
+const qty = (value) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 }).format(Number(value || 0))
+const money = (value) => value == null ? '—' : `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(value))}`
+const IST_DATE = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })
+// All times on the production sheet follow the portal's 12-hour clock (India time).
+const IST_TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })
+const validDate = (value) => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value) : null
+const dayLabel = (value) => validDate(value) ? IST_DATE.format(new Date(value)) : '—'
+const timeLabel = (value) => validDate(value) ? IST_TIME.format(new Date(value)) : '—'
+
+function PartyList({ groups, ready, busy, onOpen, onAction }) {
+  return <div className="stock-table-wrap">
+    <table className="stock-table production-table">
+      <thead><tr><th>Business name</th><th>Mobile</th><th>Enquiries</th><th>Total pieces</th><th>Estimated value</th><th>Latest approval</th><th/></tr></thead>
+      <tbody>{groups.map((group) => <tr className="production-party-row" key={group.party}>
+        <td><button className="production-party-link" onClick={() => onOpen(group)}>{group.party}</button></td>
+        <td>{group.mobiles.join(', ') || '—'}</td>
+        <td>{group.order_count}</td>
+        <td>{qty(group.pieces_total)} pcs</td>
+        <td>{money(group.estimated_total)}</td>
+        <td>{dayLabel(group.latest_approval)}<small>{timeLabel(group.latest_approval)}</small></td>
+        <td className="production-row-action">{ready
+          ? <button className="production-dispatch-btn" onClick={() => onAction(group)} disabled={busy}>Dispatched</button>
+          : <button className="production-approve-btn" onClick={() => onAction(group)} disabled={busy}>Approve for dispatch</button>}</td>
+      </tr>)}</tbody>
+    </table>
+  </div>
+}
+
+function PartySheet({ group, ready, busy, onBack, onApprove, onDispatch }) {
+  return <div className="production-sheet">
+    <div className="production-sheet-head">
+      <div>
+        <p className="stock-kicker">{ready ? 'APPROVED FOR DISPATCH' : 'PRODUCTION SHEET'}</p>
+        <h2>{group.party}</h2>
+        <p className="muted-copy">{group.mobiles.join(', ') || 'No mobile on file'}{group.orders.some((o) => o.delivery_location) ? ` · ${[...new Set(group.orders.map((o) => o.delivery_location).filter(Boolean))].join(' · ')}` : ''}</p>
+      </div>
+      <div className="stock-actions">
+        <button className="secondary-btn production-back" onClick={onBack}>← All parties</button>
+        <Badge tone="success" dot>{group.order_count === 1 ? '1 enquiry' : `${group.order_count} enquiries merged`}</Badge>
+        {ready
+          ? <button className="production-dispatch-btn" onClick={() => onDispatch(group)} disabled={busy}>Dispatched</button>
+          : <button className="production-approve-btn" onClick={() => onApprove(group)} disabled={busy}>Approve for dispatch</button>}
+      </div>
+    </div>
+    <div className="stock-table-wrap">
+      <table className="stock-table production-detail-table">
+        <thead><tr><th>Enquiry</th><th>Date</th><th>Time</th><th>Pipe item</th><th>Quantity</th><th>Pieces per bundle</th><th>Rate / piece</th><th>Estimated value</th></tr></thead>
+        <tbody>
+          {group.orders.flatMap((order) => {
+            const items = order.items?.length ? order.items : [{ inches: null, pipe_class: '—', quantity: 0, unit: 'pcs' }]
+            return items.map((item, index) => <tr key={`${order.id}-${index}`}>
+              {index === 0 && <>
+                <td rowSpan={items.length} className="production-detail-ref"><strong>{order.reference}</strong><small>{order.delivery_location || 'No delivery location'}</small></td>
+                <td rowSpan={items.length}>{dayLabel(order.submitted_at)}</td>
+                <td rowSpan={items.length}>{timeLabel(order.submitted_at)}</td>
+              </>}
+              <td>{item.inches ? `${item.inches}″ · ${item.pipe_class}` : item.pipe_class}</td>
+              <td>{qty(item.quantity)} {item.unit === 'bundles' ? 'bundles' : 'pcs'}</td>
+              <td>{item.unit === 'bundles' && item.pieces_per_bundle ? `${qty(item.pieces_per_bundle)} pcs` : '—'}</td>
+              <td>{item.rate_per_piece == null ? '—' : money(item.rate_per_piece)}</td>
+              <td>{item.line_total == null ? '—' : money(item.line_total)}</td>
+            </tr>)
+          })}
+          <tr className="production-party-total">
+            <td colSpan={4}>Party total</td>
+            <td>{qty(group.pieces_total)} pcs</td>
+            <td/>
+            <td/>
+            <td>{money(group.estimated_total)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    {group.orders.some((order) => order.remarks) && <div className="production-remarks">
+      <h4>Remarks</h4>
+      {group.orders.filter((order) => order.remarks).map((order) => <p key={order.id}><span>{order.reference}</span>{order.remarks}</p>)}
+    </div>}
+  </div>
+}
+
+export default function ProductionManagementView() {
+  const [productionGroups, setProductionGroups] = useState([])
+  const [readyGroups, setReadyGroups] = useState([])
+  const [selected, setSelected] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const applyQueue = (queue) => {
+    setProductionGroups(queue.groups || [])
+    setReadyGroups(queue.readyGroups || [])
+  }
+  const loadProductionQueue = async () => applyQueue(await apiFetch('/stock/production-queue'))
+
+  useEffect(() => {
+    let active = true
+    apiFetch('/stock/production-queue')
+      .then((queue) => { if (active) applyQueue(queue) })
+      .catch((e) => { if (active) setError(e.message || 'Could not load the production queue.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  const selectedGroup = selected ? [...productionGroups, ...readyGroups].find((group) => group.party === selected.party) : null
+
+  const refresh = async () => {
+    setLoading(true); setError('')
+    try { await loadProductionQueue() } catch (e) { setError(e.message || 'Could not load the production queue.') } finally { setLoading(false) }
+  }
+  const request = (path, body) => apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const shareOrderForm = async () => {
+    const url = `${window.location.origin}/customer-pipe-order`
+    try { await navigator.clipboard.writeText(url); setNotice('Customer pipe order form link copied.') }
+    catch { window.prompt('Copy this customer pipe order form link:', url) }
+  }
+  const approveForDispatch = async (group) => {
+    setBusy(true); setError(''); setNotice('')
+    try {
+      await request('/stock/production-queue/approve-dispatch', { ids: group.orders.map((order) => order.id) })
+      await loadProductionQueue()
+      setSelected({ party: group.party, ready: true })
+      setNotice(`${group.party} approved for dispatch.`)
+    } catch (e) { setError(e.message) } finally { setBusy(false) }
+  }
+  const dispatchReadyGroup = async (group) => {
+    if (!window.confirm(`Mark ${group.party} as dispatched? ${group.order_count === 1 ? 'This enquiry' : `These ${group.order_count} enquiries`} will be deleted from the dispatch list.`)) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const result = await request('/stock/production-queue/dispatch', { ids: group.orders.map((order) => order.id) })
+      await loadProductionQueue()
+      setSelected(null)
+      setNotice(`${group.party} marked as dispatched. ${result.dispatched === 1 ? '1 enquiry' : `${result.dispatched} enquiries`} removed.`)
+    } catch (e) { setError(e.message) } finally { setBusy(false) }
+  }
+  const exportProductionQueue = async () => {
+    setError('')
+    try { await downloadResponse(await apiFetchRaw('/stock/production-queue/export'), 'production-queue-by-party.xlsx') } catch (e) { setError(e.message || 'Could not export the production queue.') }
+  }
+
+  return <div className="stock-page">
+    <div className="stock-heading"><div><p className="stock-kicker">PRODUCTION OPERATIONS</p><h2>Production Management</h2><p className="muted-copy">Enquiries approved for production are listed by business name. Open a business to see its full sheet, then approve it for dispatch.</p></div><div className="stock-actions"><button className="secondary-btn" onClick={shareOrderForm}><Icon name="link" size={17}/> Share pipe order form</button><button className="secondary-btn" onClick={exportProductionQueue} disabled={!productionGroups.length && !readyGroups.length}><Icon name="download" size={17}/> Export party-wise Excel</button><button className="icon-btn" aria-label="Refresh production queue" onClick={refresh}><Icon name="refresh"/></button></div></div>
+    {error && <div className="notice error" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
+    {notice && <div className="notice success" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
+    {selectedGroup
+      ? <section className="stock-panel"><PartySheet group={selectedGroup} ready={selected.ready} busy={busy} onBack={() => setSelected(null)} onApprove={approveForDispatch} onDispatch={dispatchReadyGroup}/></section>
+      : <section className="stock-panel">
+        <div className="stock-subhead">
+          <div><h3>Approved for production</h3><p className="muted-copy">Click a business name to open its production sheet with dates, timings and every pipe line.</p></div>
+          <span className="production-count">{productionGroups.length} {productionGroups.length === 1 ? 'business' : 'businesses'}</span>
+        </div>
+        {loading
+          ? <p className="muted-copy stock-empty">Loading production queue…</p>
+          : !productionGroups.length
+            ? <div className="stock-empty"><strong>No enquiries waiting for production</strong><p>Approve an enquiry on the Orders page and its business name will appear here.</p></div>
+            : <PartyList groups={productionGroups} ready={false} busy={busy} onOpen={(group) => setSelected({ party: group.party, ready: false })} onAction={approveForDispatch}/>}
+        {readyGroups.length > 0 && <section className="production-ready-section">
+          <div className="stock-subhead">
+            <div><h3>Approved for dispatch</h3><p className="muted-copy">These businesses are produced and waiting to leave. Clicking Dispatched deletes their enquiries from this list.</p></div>
+            <span className="production-count">{readyGroups.length} {readyGroups.length === 1 ? 'business' : 'businesses'}</span>
+          </div>
+          <PartyList groups={readyGroups} ready busy={busy} onOpen={(group) => setSelected({ party: group.party, ready: true })} onAction={dispatchReadyGroup}/>
+        </section>}
+      </section>}
+  </div>
+}

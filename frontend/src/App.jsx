@@ -6,7 +6,7 @@ import OnboardingChecklist from './OnboardingChecklist.jsx'
 import WelcomeAuthPage from './WelcomeAuthPage.jsx'
 import ImageExtractorView from './ImageExtractorView.jsx'
 import StorageView from './StorageView.jsx'
-import StockManagementView from './stock/StockManagementView.jsx'
+import ProductionManagementView from './stock/ProductionManagementView.jsx'
 import OrdersView from './orders/OrdersView.jsx'
 import { StorageBanner, StorageCard } from './storage/StorageAlerts.jsx'
 import useStorageStatus from './storage/useStorageStatus.js'
@@ -2135,7 +2135,7 @@ function App() {
     if (activeView === 'Submitted Forms') return <KycSubmissionsView showKyc={teamAccess.permissions.includes('vendor_kyc')} showTechnicians={teamAccess.permissions.includes('technicians')} />
     if (activeView === 'Proforma Maker') return null // kept mounted below
     if (activeView === 'Storage') return <StorageView />
-    if (activeView === 'Production Management') return <StockManagementView />
+    if (activeView === 'Production Management') return <ProductionManagementView />
     if (activeView === 'Orders') return <OrdersView />
     if (activeView === 'Factory') return <FactoryView />
     if (activeView === 'Team & access') return <TeamAccessView selfEmail={session?.user?.email} />
