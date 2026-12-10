@@ -4,6 +4,8 @@
 .production-table tbody td{padding:14px 13px;border-top:1px solid var(--border-subtle);font-variant-numeric:tabular-nums}
 .production-table .num{text-align:right}
 .production-table tbody tr.production-party-row:hover td{background:var(--row-hover)}
+.production-party-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.production-ready-tag{padding:2px 7px;border:1px solid var(--success-border);border-radius:4px;background:var(--success-bg);color:var(--success-text);font-size:9.5px;font-weight:750;letter-spacing:.07em;line-height:1.5;text-transform:uppercase;white-space:nowrap}
 .production-party-link{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--text-primary);font:inherit;font-size:12.5px;font-weight:650;letter-spacing:-.005em;cursor:pointer;text-align:left}
 .production-party-link svg{flex:none;color:var(--text-muted);transition:color var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease)}
 .production-party-link:hover{color:var(--accent-text)}

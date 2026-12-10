@@ -19,7 +19,7 @@ function PartyList({ groups, ready, busy, onOpen, onAction, onExport }) {
     <table className="stock-table production-table">
       <thead><tr><th>Business name</th><th>Mobile</th><th className="num">Enquiries</th><th className="num">Total pieces</th><th className="num">Estimated value</th><th>Latest approval</th><th/></tr></thead>
       <tbody>{groups.map((group) => <tr className="production-party-row" key={group.party}>
-        <td><button className="production-party-link" onClick={() => onOpen(group)}>{group.party}<Icon name="chevron-right" size={14}/></button></td>
+        <td><div className="production-party-name"><button className="production-party-link" onClick={() => onOpen(group)}>{group.party}<Icon name="chevron-right" size={14}/></button>{ready && <span className="production-ready-tag">Approved</span>}</div></td>
         <td>{group.mobiles.join(', ') || '—'}</td>
         <td className="num">{group.order_count}</td>
         <td className="num">{qty(group.pieces_total)} pcs</td>
