@@ -55,7 +55,7 @@ const NAV_GROUPS = [
   // Bulk email — sends free through the user's own Gmail / business mailbox.
   { title: 'Email', items: ['Email Campaigns'] },
   { title: 'Documents', items: ['Document Intelligence', 'Image Extractor', 'Submitted Forms'] },
-  { title: 'Operations', items: ['Stock Management', 'Orders', 'Factory'] },
+  { title: 'Operations', items: ['Production Management', 'Orders', 'Factory'] },
   // Its own entry for every signed-in user (no staff allowlist).
   { title: 'Export', items: ['Proforma Maker'] },
   { title: 'AI tools', items: ['Ask AI'] },
@@ -76,7 +76,7 @@ const NAV_META = {
   'Submitted Forms': { icon: 'receipt', label: 'Submitted forms' },
   'Proforma Maker': { icon: 'invoice' },
   Storage: { icon: 'layers' },
-  'Stock Management': { icon: 'layers' },
+  'Production Management': { icon: 'layers' },
   Orders: { icon: 'receipt' },
   Factory: { icon: 'layers' },
   'Ask AI': { icon: 'sparkles' },
@@ -2135,7 +2135,7 @@ function App() {
     if (activeView === 'Submitted Forms') return <KycSubmissionsView showKyc={teamAccess.permissions.includes('vendor_kyc')} showTechnicians={teamAccess.permissions.includes('technicians')} />
     if (activeView === 'Proforma Maker') return null // kept mounted below
     if (activeView === 'Storage') return <StorageView />
-    if (activeView === 'Stock Management') return <StockManagementView />
+    if (activeView === 'Production Management') return <StockManagementView />
     if (activeView === 'Orders') return <OrdersView />
     if (activeView === 'Factory') return <FactoryView />
     if (activeView === 'Team & access') return <TeamAccessView selfEmail={session?.user?.email} />

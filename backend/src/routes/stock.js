@@ -3,6 +3,7 @@ const multer = require('multer');
 const ExcelJS = require('exceljs');
 const crypto = require('crypto');
 const { supabase, isAvailable } = require('../database/supabaseClient');
+const { priceOrder } = require('../orders/orderPricing');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
@@ -71,6 +72,190 @@ router.get('/', async (req, res) => {
       return { ...product, opening_balance: opening, received, dispatched, closing_stock: closing, running_stock: running, allocated_stock: allocated, pending_stock: pending, available_stock: available, status: available <= 0 ? 'Out of Stock' : available <= Number(product.minimum_stock) ? 'Low Stock' : 'In Stock' };
     });
     return res.json({ products: balances, locations, transactions, allocations });
+  } catch (error) { return fail(res, error, 500); }
+});
+
+const partyKey = (name) => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+// A party often raises several enquiries. The production sheet merges them into
+// one block per business name, with pipe quantities totalled across enquiries.
+function groupProductionOrders(orders) {
+  const groups = new Map();
+  for (const order of orders) {
+    const key = partyKey(order.customer_name);
+    if (!groups.has(key)) groups.set(key, { party: String(order.customer_name || '').trim(), mobiles: [], references: [], orders: [], items: [], estimated_total: 0, unpriced: false, latest_approval: null });
+    const group = groups.get(key);
+    group.orders.push(order);
+    if (order.mobile && !group.mobiles.includes(order.mobile)) group.mobiles.push(order.mobile);
+    group.references.push(order.reference);
+    const approvedAt = order.updated_at || order.submitted_at || null;
+    if (approvedAt && (!group.latest_approval || approvedAt > group.latest_approval)) group.latest_approval = approvedAt;
+    if (order.estimated_total == null) group.unpriced = true; else group.estimated_total += order.estimated_total;
+    for (const item of order.items || []) {
+      const itemKey = `${item.inches}|${item.pipe_class}|${item.unit}`;
+      let total = group.items.find((entry) => entry.key === itemKey);
+      if (!total) {
+        total = { key: itemKey, inches: item.inches, pipe_class: item.pipe_class, unit: item.unit, quantity: 0, pieces: 0, line_total: 0, unpriced: false, enquiry_lines: 0 };
+        group.items.push(total);
+      }
+      const quantity = Number(item.quantity) || 0;
+      const pieces = item.unit === 'bundles' ? quantity * (Number(item.pieces_per_bundle) || 0) : quantity;
+      total.quantity += quantity;
+      total.pieces += pieces;
+      total.enquiry_lines += 1;
+      if (item.line_total == null) total.unpriced = true; else total.line_total += item.line_total;
+    }
+  }
+  const round = (value) => Math.round(value * 1000) / 1000;
+  return [...groups.values()].map((group) => ({
+    ...group,
+    order_count: group.orders.length,
+    estimated_total: group.unpriced ? null : Math.round(group.estimated_total * 100) / 100,
+    items: group.items
+      .map((item) => ({ ...item, quantity: round(item.quantity), pieces: round(item.pieces), line_total: item.unpriced ? null : Math.round(item.line_total * 100) / 100 }))
+      .sort((a, b) => Number(a.inches) - Number(b.inches) || String(a.pipe_class).localeCompare(String(b.pipe_class))),
+  })).map((group) => ({ ...group, pieces_total: round(group.items.reduce((sum, item) => sum + item.pieces, 0)) }))
+    .sort((a, b) => String(a.party).localeCompare(String(b.party)));
+}
+
+async function productionQueue(status) {
+  const { data, error } = await supabase.from('customer_pipe_orders')
+    .select('id,reference,customer_name,mobile,email,delivery_location,items,remarks,status,submitted_at,updated_at')
+    .eq('status', status).order('updated_at', { ascending: true });
+  if (error) throw error;
+  return (data || []).map(priceOrder);
+}
+const idList = (value) => [...new Set((Array.isArray(value) ? value : []).map((id) => String(id || '').trim()).filter(Boolean))];
+
+// Customer enquiries approved on the Orders page arrive here as the
+// production queue. A party's block can then be approved for dispatch,
+// which moves it to the separate dispatch list.
+router.get('/production-queue', async (_req, res) => {
+  if (!isAvailable()) return res.status(503).json({ error: 'Supabase is not configured.' });
+  try {
+    const [orders, readyOrders] = await Promise.all([productionQueue('approved'), productionQueue('ready_for_dispatch')]);
+    return res.json({ orders, groups: groupProductionOrders(orders), readyOrders, readyGroups: groupProductionOrders(readyOrders) });
+  } catch (error) { return fail(res, error, 500); }
+});
+
+// Approve every production enquiry of one party for dispatch at once.
+router.post('/production-queue/approve-dispatch', async (req, res) => {
+  if (!isAvailable()) return res.status(503).json({ error: 'Supabase is not configured.' });
+  try {
+    const ids = idList(req.body?.ids);
+    if (!ids.length) throw new Error('Choose at least one enquiry.');
+    const { data, error } = await supabase.from('customer_pipe_orders')
+      .update({ status: 'ready_for_dispatch', updated_at: new Date().toISOString() })
+      .in('id', ids).eq('status', 'approved').select('id,reference');
+    if (error) throw error;
+    if (!data?.length) return res.status(409).json({ error: 'These enquiries are no longer in the production queue.' });
+    return res.json({ ok: true, moved: data.length });
+  } catch (error) { return fail(res, error, 500); }
+});
+
+// Party-wise production sheet: one summary and one merged line sheet per party.
+router.get('/production-queue/export', async (_req, res) => {
+  if (!isAvailable()) return res.status(503).json({ error: 'Supabase is not configured.' });
+  try {
+    const groups = groupProductionOrders(await productionQueue('approved'));
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Sudarshan Pipes';
+    const headerStyle = (row) => { row.font = { bold: true, color: { argb: 'FFFFFFFF' } }; row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } }; row.alignment = { vertical: 'middle' }; };
+    const bandStyle = (row) => { row.font = { bold: true, size: 12 }; row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCE6F1' } }; };
+    const totalStyle = (row) => { row.font = { bold: true }; row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } }; };
+    const money = '₹#,##0.00';
+
+    const summary = workbook.addWorksheet('Party Summary');
+    summary.columns = [
+      { header: 'Party name', key: 'party', width: 34 },
+      { header: 'Mobile', key: 'mobiles', width: 22 },
+      { header: 'Enquiries', key: 'order_count', width: 11 },
+      { header: 'References', key: 'references', width: 34 },
+      { header: 'Total pieces', key: 'pieces_total', width: 14 },
+      { header: 'Estimated value (INR)', key: 'estimated_total', width: 22 },
+      { header: 'Latest approval', key: 'latest_approval', width: 18 },
+    ];
+    headerStyle(summary.getRow(1));
+    for (const group of groups) summary.addRow({
+      party: group.party, mobiles: group.mobiles.join(', '), order_count: group.order_count,
+      references: group.references.join(', '), pieces_total: group.pieces_total,
+      estimated_total: group.estimated_total, latest_approval: group.latest_approval ? new Date(group.latest_approval) : null,
+    });
+    summary.getColumn(6).numFmt = money;
+    summary.getColumn(7).numFmt = 'dd-mmm-yyyy';
+    summary.views = [{ state: 'frozen', ySplit: 1 }];
+    summary.autoFilter = { from: 'A1', to: 'G1' };
+
+    // One merged production block per party: quantities across that party's
+    // enquiries are added together into a single line per size, class and unit.
+    const sheet = workbook.addWorksheet('Production Sheet');
+    sheet.columns = [
+      { header: 'Party name', key: 'party', width: 34 },
+      { header: 'Pipe size', key: 'size', width: 12 },
+      { header: 'Class', key: 'pipe_class', width: 18 },
+      { header: 'Quantity', key: 'quantity', width: 12 },
+      { header: 'Unit', key: 'unit', width: 11 },
+      { header: 'Pieces', key: 'pieces', width: 11 },
+      { header: 'Estimated value (INR)', key: 'line_total', width: 22 },
+    ];
+    headerStyle(sheet.getRow(1));
+    for (const group of groups) {
+      const band = sheet.addRow([`${group.party}  ·  ${group.mobiles.join(', ')}  ·  ${group.order_count} ${group.order_count === 1 ? 'enquiry' : 'enquiries'}  ·  ${group.references.join(', ')}`]);
+      sheet.mergeCells(`A${band.number}:G${band.number}`);
+      bandStyle(band);
+      for (const item of group.items) sheet.addRow({ size: `${item.inches}"`, pipe_class: item.pipe_class, quantity: item.quantity, unit: item.unit === 'pcs' ? 'Pieces' : 'Bundles', pieces: item.pieces, line_total: item.line_total });
+      const totalRow = sheet.addRow(['', '', 'Party total', '', '', group.pieces_total, group.estimated_total]);
+      totalStyle(totalRow);
+    }
+    sheet.getColumn(7).numFmt = money;
+    sheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+    const lines = workbook.addWorksheet('Enquiry Lines');
+    lines.columns = [
+      { header: 'Party name', key: 'party', width: 30 },
+      { header: 'Reference', key: 'reference', width: 15 },
+      { header: 'Approved on', key: 'approved_on', width: 15 },
+      { header: 'Delivery location', key: 'delivery_location', width: 38 },
+      { header: 'Pipe size', key: 'size', width: 11 },
+      { header: 'Class', key: 'pipe_class', width: 18 },
+      { header: 'Quantity', key: 'quantity', width: 11 },
+      { header: 'Unit', key: 'unit', width: 11 },
+      { header: 'Pieces', key: 'pieces', width: 11 },
+      { header: 'MRP per piece (INR)', key: 'rate_per_piece', width: 20 },
+      { header: 'Line total (INR)', key: 'line_total', width: 18 },
+    ];
+    headerStyle(lines.getRow(1));
+    for (const group of groups) for (const order of group.orders) for (const item of order.items || []) lines.addRow({
+      party: group.party, reference: order.reference, approved_on: order.updated_at ? new Date(order.updated_at) : null,
+      delivery_location: order.delivery_location, size: `${item.inches}"`, pipe_class: item.pipe_class,
+      quantity: Number(item.quantity), unit: item.unit === 'pcs' ? 'Pieces' : 'Bundles',
+      pieces: item.unit === 'bundles' ? Number(item.quantity) * (Number(item.pieces_per_bundle) || 0) : Number(item.quantity),
+      rate_per_piece: item.rate_per_piece, line_total: item.line_total,
+    });
+    lines.getColumn(3).numFmt = 'dd-mmm-yyyy';
+    lines.getColumn(10).numFmt = money;
+    lines.getColumn(11).numFmt = money;
+    lines.views = [{ state: 'frozen', ySplit: 1 }];
+
+    const filename = `production-queue-by-party-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    await workbook.xlsx.write(res);
+    return res.end();
+  } catch (error) { return fail(res, error, 500); }
+});
+
+// Dispatching deletes the party's approved-for-dispatch enquiries.
+router.post('/production-queue/dispatch', async (req, res) => {
+  if (!isAvailable()) return res.status(503).json({ error: 'Supabase is not configured.' });
+  try {
+    const ids = idList(req.body?.ids);
+    if (!ids.length) throw new Error('Choose at least one enquiry.');
+    const { data, error } = await supabase.from('customer_pipe_orders').delete()
+      .in('id', ids).eq('status', 'ready_for_dispatch').select('id,reference');
+    if (error) throw error;
+    if (!data?.length) return res.status(409).json({ error: 'These enquiries are not approved for dispatch.' });
+    return res.json({ ok: true, dispatched: data.length, references: data.map((row) => row.reference) });
   } catch (error) { return fail(res, error, 500); }
 });
 

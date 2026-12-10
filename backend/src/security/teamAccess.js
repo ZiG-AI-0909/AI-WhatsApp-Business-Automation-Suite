@@ -120,7 +120,7 @@ async function hasModule(req, module) {
 }
 
 const AREA_LABELS = {
-    whatsapp: 'WhatsApp', documents: 'Documents', proforma: 'Proforma', ask_ai: 'Ask AI', stock: 'Stock Management',
+    whatsapp: 'WhatsApp', documents: 'Documents', proforma: 'Proforma', ask_ai: 'Ask AI', stock: 'Production Management',
     vendor_kyc: 'Vendor KYC forms', technicians: 'Technician registrations', storage: 'Storage', settings: 'Settings',
 };
 

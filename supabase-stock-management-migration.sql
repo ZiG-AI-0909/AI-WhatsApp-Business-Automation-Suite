@@ -89,7 +89,7 @@ create table if not exists public.customer_pipe_orders (
   delivery_location text not null check (char_length(delivery_location) between 4 and 500),
   items jsonb not null check (jsonb_typeof(items) = 'array'),
   remarks text,
-  status text not null default 'received' check (status in ('received','approved','dispatched')),
+  status text not null default 'received' check (status in ('received','approved','ready_for_dispatch','dispatched')),
   updated_at timestamptz not null default now(),
   submitter_ip text,
   submitter_user_agent text,
@@ -99,7 +99,7 @@ alter table public.customer_pipe_orders add column if not exists updated_at time
 alter table public.customer_pipe_orders drop constraint if exists customer_pipe_orders_status_check;
 update public.customer_pipe_orders set status = case when status in ('approved','confirmed') then 'approved' when status = 'dispatched' then 'dispatched' else 'received' end;
 alter table public.customer_pipe_orders alter column status set default 'received';
-alter table public.customer_pipe_orders add constraint customer_pipe_orders_status_check check (status in ('received','approved','dispatched'));
+alter table public.customer_pipe_orders add constraint customer_pipe_orders_status_check check (status in ('received','approved','ready_for_dispatch','dispatched'));
 create index if not exists customer_pipe_orders_submitted_idx on public.customer_pipe_orders(submitted_at desc);
 alter table public.customer_pipe_orders enable row level security;
 create index if not exists stock_products_owner_name_idx on public.stock_products(owner_id, product_name);
