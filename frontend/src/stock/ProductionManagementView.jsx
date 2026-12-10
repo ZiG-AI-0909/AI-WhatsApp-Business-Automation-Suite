@@ -17,14 +17,14 @@ const timeLabel = (value) => validDate(value) ? IST_TIME.format(new Date(value))
 function PartyList({ groups, ready, busy, onOpen, onAction, onExport }) {
   return <div className="stock-table-wrap">
     <table className="stock-table production-table">
-      <thead><tr><th>Business name</th><th>Mobile</th><th>Enquiries</th><th>Total pieces</th><th>Estimated value</th><th>Latest approval</th><th/></tr></thead>
+      <thead><tr><th>Business name</th><th>Mobile</th><th className="num">Enquiries</th><th className="num">Total pieces</th><th className="num">Estimated value</th><th>Latest approval</th><th/></tr></thead>
       <tbody>{groups.map((group) => <tr className="production-party-row" key={group.party}>
-        <td><button className="production-party-link" onClick={() => onOpen(group)}>{group.party}</button></td>
+        <td><button className="production-party-link" onClick={() => onOpen(group)}>{group.party}<Icon name="chevron-right" size={14}/></button></td>
         <td>{group.mobiles.join(', ') || '—'}</td>
-        <td>{group.order_count}</td>
-        <td>{qty(group.pieces_total)} pcs</td>
-        <td>{money(group.estimated_total)}</td>
-        <td>{dayLabel(group.latest_approval)}<small>{timeLabel(group.latest_approval)}</small></td>
+        <td className="num">{group.order_count}</td>
+        <td className="num">{qty(group.pieces_total)} pcs</td>
+        <td className="num">{money(group.estimated_total)}</td>
+        <td className="production-approved-cell">{dayLabel(group.latest_approval)}<small>{timeLabel(group.latest_approval)}</small></td>
         <td className="production-row-action">{ready
           ? <><button className="secondary-btn production-export-btn" onClick={() => onExport(group)} disabled={busy}>Export Excel</button><button className="production-dispatch-btn" onClick={() => onAction(group)} disabled={busy}>Dispatched</button></>
           : <button className="production-approve-btn" onClick={() => onAction(group)} disabled={busy}>Approve for dispatch</button>}</td>
@@ -51,7 +51,7 @@ function PartySheet({ group, ready, busy, onBack, onApprove, onDispatch, onExpor
     </div>
     <div className="stock-table-wrap">
       <table className="stock-table production-detail-table">
-        <thead><tr><th>Enquiry</th><th>Date</th><th>Time</th><th>Pipe item</th><th>Quantity</th><th>Pieces per bundle</th><th>Rate / piece</th><th>Estimated value</th></tr></thead>
+        <thead><tr><th>Enquiry</th><th>Date</th><th>Time</th><th>Pipe item</th><th className="num">Quantity</th><th className="num">Pieces / bundle</th><th className="num">Rate / piece</th><th className="num">Estimated value</th></tr></thead>
         <tbody>
           {group.orders.flatMap((order) => {
             const items = order.items?.length ? order.items : [{ inches: null, pipe_class: '—', quantity: 0, unit: 'pcs' }]
@@ -62,18 +62,18 @@ function PartySheet({ group, ready, busy, onBack, onApprove, onDispatch, onExpor
                 <td rowSpan={items.length}>{timeLabel(order.submitted_at)}</td>
               </>}
               <td>{item.inches ? `${item.inches}″ · ${item.pipe_class}` : item.pipe_class}</td>
-              <td>{qty(item.quantity)} {item.unit === 'bundles' ? 'bundles' : 'pcs'}</td>
-              <td>{item.unit === 'bundles' && item.pieces_per_bundle ? `${qty(item.pieces_per_bundle)} pcs` : '—'}</td>
-              <td>{item.rate_per_piece == null ? '—' : money(item.rate_per_piece)}</td>
-              <td>{item.line_total == null ? '—' : money(item.line_total)}</td>
+              <td className="num">{qty(item.quantity)} {item.unit === 'bundles' ? 'bundles' : 'pcs'}</td>
+              <td className="num">{item.unit === 'bundles' && item.pieces_per_bundle ? `${qty(item.pieces_per_bundle)} pcs` : '—'}</td>
+              <td className="num">{item.rate_per_piece == null ? '—' : money(item.rate_per_piece)}</td>
+              <td className="num">{item.line_total == null ? '—' : money(item.line_total)}</td>
             </tr>)
           })}
           <tr className="production-party-total">
             <td colSpan={4}>Party total</td>
-            <td>{qty(group.pieces_total)} pcs</td>
+            <td className="num">{qty(group.pieces_total)} pcs</td>
             <td/>
             <td/>
-            <td>{money(group.estimated_total)}</td>
+            <td className="num">{money(group.estimated_total)}</td>
           </tr>
         </tbody>
       </table>
