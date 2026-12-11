@@ -1416,8 +1416,8 @@ p.scan-note { flex-direction: row; align-items: flex-start; }
 
 /* Customer pipe order form: size/class/bundles/pieces chart */
 .kyc-order-chart-wrap{width:100%;margin:4px 0 16px}
-.kyc-order-chart{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
-.kyc-order-chart th{padding:10px 8px;border-bottom:1px solid var(--border-strong);background:var(--surface-subtle);color:var(--text-muted);font-size:10px;font-weight:750;letter-spacing:.06em;text-align:left;text-transform:uppercase}
+.kyc-order-chart{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:12px}
+.kyc-order-chart th{position:static;padding:10px 8px;border-bottom:1px solid var(--border-strong);background:var(--surface-subtle);color:var(--text-muted);font-size:10px;font-weight:750;letter-spacing:.06em;text-align:left;text-transform:uppercase;white-space:normal;vertical-align:bottom}
 .kyc-order-chart th:first-child,.kyc-order-chart td:first-child{padding-left:12px}
 .kyc-order-chart th:nth-child(1){width:29%}
 .kyc-order-chart th:nth-child(2){width:17%}
