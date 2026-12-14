@@ -247,6 +247,7 @@ export default function EmployeeRegistrationPage() {
               </p>
               <h1>Employee Registration</h1>
               <p className="tech-subheading">Register to receive your Employee ID and PIN.</p>
+              <p className="muted-copy">Already registered? <a href="/staff-login">Sign in here</a>.</p>
               <p className="muted-copy">Fields marked * are required. Your State of Operation is the state where you will work with customers, dealers and partners.</p>
             </section>
 
