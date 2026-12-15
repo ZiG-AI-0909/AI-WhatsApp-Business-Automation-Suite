@@ -49,9 +49,24 @@ const auth = require('../../middleware/auth');
 auth.supabaseAdmin.auth.getClaims = async (token) => (TOKENS[token]
     ? { data: { claims: { sub: ID[TOKENS[token]], email: EMAIL[TOKENS[token]], role: 'authenticated' } }, error: null }
     : { data: null, error: { message: 'invalid JWT' } });
-auth.supabaseAdmin.auth.admin.getUserById = async (id) => ({ data: { user: ACCOUNTS.find((row) => row.user_id === id) ? { email: ACCOUNTS.find((row) => row.user_id === id).email } : null }, error: null });
+auth.supabaseAdmin.auth.admin.getUserById = async (id) => ({ data: { user: ACCOUNTS.find((row) => row.user_id === id) ? { email: ACCOUNTS.find((row) => row.user_id === id).email, app_metadata: {} } : null }, error: null });
 const deletedUsers = [];
-auth.supabaseAdmin.auth.admin.deleteUser = async (id) => { deletedUsers.push(id); return { data: {}, error: null }; };
+const hiddenUsers = [];
+const removedMeta = new Set();
+auth.supabaseAdmin.auth.admin.deleteUser = async (id) => {
+    if (id === ID.docs) return { data: null, error: { message: 'foreign key constraint', code: '23503', status: 500 } };
+    deletedUsers.push(id);
+    return { data: {}, error: null };
+};
+auth.supabaseAdmin.auth.admin.listUsers = async () => ({
+    data: { users: ACCOUNTS.map((row) => ({ ...row, id: row.user_id, app_metadata: removedMeta.has(row.user_id) ? { team_removed: true } : {} })), lastPage: 1 },
+    error: null,
+});
+auth.supabaseAdmin.auth.admin.updateUserById = async (id, attributes) => {
+    if (attributes?.app_metadata?.team_removed) removedMeta.add(id);
+    hiddenUsers.push(id);
+    return { data: { user: { id } }, error: null };
+};
 
 const team = require('../teamAccess');
 const { requireModule, onlyFor, clearTeamCache } = team;
@@ -252,6 +267,13 @@ async function main() {
             assert.equal((await call('DELETE', `/team/accounts/${ID.owner2}`, 'boss')).data.code, 'TEAM_COMPANY_OWNER');
             assert.equal((await call('DELETE', `/team/accounts/${ID.tech}`, 'boss')).status, 200);
             assert.deepEqual(deletedUsers, [ID.tech]);
+            // When app data still references the login, delete fails; hide it instead.
+            const fallback = await call('DELETE', `/team/accounts/${ID.docs}`, 'boss');
+            assert.equal(fallback.status, 200);
+            assert.equal(fallback.data.account.hidden, true);
+            assert.deepEqual(hiddenUsers, [ID.docs]);
+            const after = await call('GET', '/team', 'boss');
+            assert.ok(!after.data.accounts.some((row) => row.user_id === ID.docs), 'hidden after fallback');
         });
     } finally {
         server.close();

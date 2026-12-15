@@ -34,6 +34,26 @@ function cleanPermissions(list) {
     return access.MODULES.filter((module) => list.includes(module));
 }
 
+async function authAdmin() {
+    const { supabaseAdmin } = require('../middleware/auth');
+    return supabaseAdmin ? supabaseAdmin.auth.admin : null;
+}
+
+/** Every auth user (with app_metadata), for spotting accounts removed by fallback. */
+async function listAuthUsers() {
+    const admin = await authAdmin();
+    if (!admin) return [];
+    const users = [];
+    for (let page = 1; page <= 100; page += 1) {
+        const { data, error } = await admin.listUsers({ page, perPage: 1000 });
+        if (error) throw error;
+        const batch = data?.users || [];
+        users.push(...batch);
+        if (batch.length < 1000 || (data?.lastPage && page >= data.lastPage)) break;
+    }
+    return users;
+}
+
 async function listAccounts() {
     const settings = await access.teamSettings();
     const [{ data: accounts, error: accountsError }, { data: members, error: membersError }] = await Promise.all([
@@ -45,8 +65,19 @@ async function listAccounts() {
     const envAdmins = access.superAdminEmails();
     const hiddenAdmins = access.hiddenSuperAdminEmails();
     const byUser = new Map((members || []).map((row) => [row.user_id, row]));
+    // Accounts whose hard delete was blocked by references elsewhere are
+    // disabled and marked in auth app_metadata; keep them off this screen too.
+    let removedIds = new Set();
+    try {
+        const authUsers = await listAuthUsers();
+        removedIds = new Set(authUsers.filter((user) => user?.app_metadata?.team_removed).map((user) => user.id));
+    } catch (error) {
+        console.warn('[team] could not check removed accounts:', error?.message || error);
+    }
     // Hidden super admins keep all access but never appear on this screen.
-    const rows = (accounts || []).filter((account) => !hiddenAdmins.includes(String(account.email || '').trim().toLowerCase())).map((account) => {
+    const rows = (accounts || [])
+        .filter((account) => !hiddenAdmins.includes(String(account.email || '').trim().toLowerCase()) && !removedIds.has(account.user_id))
+        .map((account) => {
         const member = byUser.get(account.user_id);
         const envSuperAdmin = access.isServerSuperAdmin(account.email);
         const superAdmin = envSuperAdmin || Boolean(member?.is_super_admin);
@@ -171,15 +202,32 @@ async function removeAccount(userId, actor) {
     if (settings.companyOwnerId === account.id) {
         throw new TeamError(`${account.email} is the company workspace account. Choose another company workspace before removing it.`, 400, 'TEAM_COMPANY_OWNER');
     }
-    const { supabaseAdmin } = require('../middleware/auth');
-    if (!supabaseAdmin) {
+    const admin = await authAdmin();
+    if (!admin) {
         throw new TeamError('Authentication service is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY on the server.', 503, 'AUTH_NOT_CONFIGURED');
     }
-    const { error } = await supabaseAdmin.auth.admin.deleteUser(account.id);
-    if (error) throw dbError(error, 'Could not remove the account.');
+    let error = null;
+    try {
+        ({ error } = await admin.deleteUser(account.id));
+    } catch (deleteError) {
+        error = deleteError;
+    }
+    let hidden = false;
+    if (error) {
+        // The auth user can still be referenced by app data (FK), which makes
+        // the hard delete fail. Disable sign-in and hide it from Team & access
+        // instead, leaving the data untouched.
+        const { data: current, error: readError } = await admin.getUserById(account.id);
+        if (readError) throw dbError(readError, 'Could not remove the account.');
+        const app_metadata = { ...(current?.user?.app_metadata || {}), team_removed: true };
+        const { error: hideError } = await admin.updateUserById(account.id, { app_metadata, ban_duration: '876000h' });
+        if (hideError) throw dbError(hideError, 'Could not remove the account.');
+        hidden = true;
+        console.warn(`[team] could not delete ${account.email} (${error.message || error.code || error}); disabled and hid the account instead`);
+    }
     access.clearTeamCache();
-    console.log(`[team] ${actor.email || actor.authId} removed the account ${account.email}`);
-    return account;
+    console.log(`[team] ${actor.email || actor.authId} removed the account ${account.email}${hidden ? ' (hidden; delete was blocked)' : ''}`);
+    return { ...account, hidden };
 }
 
 /** Whose data the team works on: the account registered with `email`. */

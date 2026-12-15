@@ -164,7 +164,7 @@ function AccountRow({ account, isSelf, onSaved }) {
     run(() => teamRequest(`/members/${account.user_id}`, { method: 'DELETE' }), `Removed all access from ${account.email}.`)
   }
   const removeEmail = () => {
-    if (!window.confirm(`Remove the account registered with ${account.email}? They will no longer be able to sign in and will disappear from this list. This cannot be undone.`)) return
+    if (!window.confirm(`Remove the account registered with ${account.email}? They will no longer be able to sign in and will disappear from this list.`)) return
     run(() => teamRequest(`/accounts/${account.user_id}`, { method: 'DELETE' }), `Removed the account ${account.email}.`)
   }
 
