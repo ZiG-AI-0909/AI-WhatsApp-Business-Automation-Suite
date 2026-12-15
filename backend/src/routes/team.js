@@ -7,6 +7,7 @@
 //   POST /members            give access by registered email
 //   PUT  /members/:userId    change areas / super admin
 //   DELETE /members/:userId  remove all access
+//   DELETE /accounts/:userId remove a registered email/account
 //   PUT  /company            whose data the team works on (by email)
 // =============================================================
 const express = require('express');
@@ -89,6 +90,15 @@ router.delete('/members/:userId', async (req, res) => {
         res.json({ ok: true, account });
     } catch (error) {
         fail(res, error, 'Could not remove access.');
+    }
+});
+
+router.delete('/accounts/:userId', async (req, res) => {
+    try {
+        const account = await admin.removeAccount(req.params.userId, actor(req));
+        res.json({ ok: true, account });
+    } catch (error) {
+        fail(res, error, 'Could not remove the account.');
     }
 });
 

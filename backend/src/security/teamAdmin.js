@@ -43,10 +43,12 @@ async function listAccounts() {
     if (accountsError) throw dbError(accountsError, 'Could not load the accounts.');
     if (membersError) throw dbError(membersError, 'Could not load team access.');
     const envAdmins = access.superAdminEmails();
+    const hiddenAdmins = access.hiddenSuperAdminEmails();
     const byUser = new Map((members || []).map((row) => [row.user_id, row]));
-    const rows = (accounts || []).map((account) => {
+    // Hidden super admins keep all access but never appear on this screen.
+    const rows = (accounts || []).filter((account) => !hiddenAdmins.includes(String(account.email || '').trim().toLowerCase())).map((account) => {
         const member = byUser.get(account.user_id);
-        const envSuperAdmin = envAdmins.includes(String(account.email || '').toLowerCase());
+        const envSuperAdmin = access.isServerSuperAdmin(account.email);
         const superAdmin = envSuperAdmin || Boolean(member?.is_super_admin);
         return {
             user_id: account.user_id,
@@ -90,7 +92,7 @@ async function setAccess(account, { permissions, is_super_admin: superAdmin, per
     if (personalWorkspace !== undefined && typeof personalWorkspace !== 'boolean') {
         throw new TeamError('Choose whether this person uses a separate personal workspace.', 400, 'TEAM_INVALID', { personal_workspace: 'Choose true or false.' });
     }
-    const envAdmin = access.superAdminEmails().includes(String(account.email || '').toLowerCase());
+    const envAdmin = access.isServerSuperAdmin(account.email);
     const makeSuper = Boolean(superAdmin);
     if (envAdmin && !makeSuper) {
         throw new TeamError(`${account.email} is a super admin set on the server (SUPER_ADMIN_EMAILS) and cannot be changed here.`, 400, 'TEAM_ENV_SUPER_ADMIN');
@@ -141,7 +143,7 @@ async function updateAccess(userId, body, actor) {
 /** Remove every area from an account (back to "waiting for access"). */
 async function removeAccess(userId, actor) {
     const account = await accountById(userId);
-    if (access.superAdminEmails().includes(String(account.email || '').toLowerCase())) {
+    if (access.isServerSuperAdmin(account.email)) {
         throw new TeamError(`${account.email} is a super admin set on the server and cannot be removed here.`, 400, 'TEAM_ENV_SUPER_ADMIN');
     }
     if (account.id === actor.authId) throw new TeamError('You cannot remove your own access.', 400, 'TEAM_SELF_DEMOTE');
@@ -149,6 +151,34 @@ async function removeAccess(userId, actor) {
     if (error) throw dbError(error, 'Could not remove access.');
     access.clearTeamCache();
     console.log(`[team] ${actor.email || actor.authId} removed all access from ${account.email}`);
+    return account;
+}
+
+/**
+ * Remove a registered email/account entirely (auth user deleted; their sign-in
+ * and Team & access row are deleted). Server super admins, yourself and the
+ * company workspace account cannot be removed here.
+ */
+async function removeAccount(userId, actor) {
+    const account = await accountById(userId);
+    if (access.isServerSuperAdmin(account.email)) {
+        throw new TeamError(`${account.email} is a super admin set on the server and cannot be removed here.`, 400, 'TEAM_ENV_SUPER_ADMIN');
+    }
+    if (account.id === actor.authId) {
+        throw new TeamError('You cannot remove your own account.', 400, 'TEAM_SELF_REMOVE');
+    }
+    const settings = await access.teamSettings();
+    if (settings.companyOwnerId === account.id) {
+        throw new TeamError(`${account.email} is the company workspace account. Choose another company workspace before removing it.`, 400, 'TEAM_COMPANY_OWNER');
+    }
+    const { supabaseAdmin } = require('../middleware/auth');
+    if (!supabaseAdmin) {
+        throw new TeamError('Authentication service is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY on the server.', 503, 'AUTH_NOT_CONFIGURED');
+    }
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(account.id);
+    if (error) throw dbError(error, 'Could not remove the account.');
+    access.clearTeamCache();
+    console.log(`[team] ${actor.email || actor.authId} removed the account ${account.email}`);
     return account;
 }
 
@@ -170,4 +200,4 @@ async function setCompanyOwner(email, actor) {
     return account;
 }
 
-module.exports = { TeamError, listAccounts, addByEmail, updateAccess, removeAccess, setCompanyOwner, cleanPermissions };
+module.exports = { TeamError, listAccounts, addByEmail, updateAccess, removeAccess, removeAccount, setCompanyOwner, cleanPermissions };

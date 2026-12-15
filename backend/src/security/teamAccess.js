@@ -3,7 +3,9 @@
 // works on (supabase-team-access-migration.sql).
 //
 //   * Areas (MODULES): every API route group requires one (requireModule).
-//   * Super admins: the emails in SUPER_ADMIN_EMAILS (never demotable) plus
+//   * Super admins: the emails in SUPER_ADMIN_EMAILS (never demotable), the
+//     hidden admins in HIDDEN_SUPER_ADMIN_EMAILS (default zecramite@gmail.com;
+//     never demotable and not listed on the Team & access screen), plus
 //     accounts promoted on the "Team & access" screen. They have every area.
 //   * By default, team members act on team_settings.company_owner_id
 //     (default: the first SUPER_ADMIN_EMAILS account). A member may instead
@@ -27,12 +29,26 @@ let settingsCache = null; // { at, enforced, companyOwnerId }
 
 const isMissingSchema = (error) => ['42P01', 'PGRST205', 'PGRST202', '42883', 'PGRST204', '42703'].includes(error?.code);
 
-/** Lower-case emails from SUPER_ADMIN_EMAILS (comma / space separated). */
-function superAdminEmails() {
-    return String(process.env.SUPER_ADMIN_EMAILS || '')
+function parseEmails(value) {
+    return String(value || '')
         .split(/[\s,;]+/)
         .map((email) => email.trim().toLowerCase())
         .filter((email) => email.includes('@'));
+}
+
+/** Lower-case emails from SUPER_ADMIN_EMAILS (comma / space separated). */
+function superAdminEmails() {
+    return parseEmails(process.env.SUPER_ADMIN_EMAILS);
+}
+
+/** Hidden super admins: all access, never listed on Team & access. */
+function hiddenSuperAdminEmails() {
+    return parseEmails(process.env.HIDDEN_SUPER_ADMIN_EMAILS || 'zecramite@gmail.com');
+}
+
+function isServerSuperAdmin(email) {
+    const address = String(email || '').trim().toLowerCase();
+    return superAdminEmails().includes(address) || hiddenSuperAdminEmails().includes(address);
 }
 
 function clearTeamCache() {
@@ -91,7 +107,7 @@ async function loadAccess(authUserId, email) {
     if (!settings.enforced) {
         return { enforced: true, superAdmin: false, envSuperAdmin: false, permissions: [], companyOwnerId: null, personalWorkspace: false };
     }
-    const envSuperAdmin = superAdminEmails().includes(String(email || '').toLowerCase());
+    const envSuperAdmin = isServerSuperAdmin(email);
     const row = UUID.test(String(authUserId || '')) ? await memberRow(authUserId) : null;
     const superAdmin = envSuperAdmin || Boolean(row?.is_super_admin);
     const permissions = superAdmin ? [...MODULES] : MODULES.filter((module) => (row?.permissions || []).includes(module));
@@ -157,6 +173,8 @@ module.exports = {
     MODULES,
     AREA_LABELS,
     superAdminEmails,
+    hiddenSuperAdminEmails,
+    isServerSuperAdmin,
     clearTeamCache,
     findAccountByEmail,
     teamSettings,

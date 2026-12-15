@@ -22,8 +22,9 @@ const ID = {
     tech: 'cc000000-0000-4000-8000-000000000004',
     nobody: 'ee000000-0000-4000-8000-000000000005',
     owner2: 'ff000000-0000-4000-8000-000000000006',
+    hidden: 'aa000000-0000-4000-8000-000000000007',
 };
-const EMAIL = { boss: 'Boss@Sudarshan.in', wa: 'wa@example.com', docs: 'docs@example.com', tech: 'tech@example.com', nobody: 'new@example.com', owner2: 'office@sudarshan.in' };
+const EMAIL = { boss: 'Boss@Sudarshan.in', wa: 'wa@example.com', docs: 'docs@example.com', tech: 'tech@example.com', nobody: 'new@example.com', owner2: 'office@sudarshan.in', hidden: 'zecramite@gmail.com' };
 const TOKENS = Object.fromEntries(Object.keys(ID).map((key) => [`t-${key}`, key]));
 const ACCOUNTS = Object.keys(ID).map((key) => ({ user_id: ID[key], email: EMAIL[key].toLowerCase(), created_at: '2026-10-01T00:00:00Z', last_sign_in_at: null }));
 
@@ -49,6 +50,8 @@ auth.supabaseAdmin.auth.getClaims = async (token) => (TOKENS[token]
     ? { data: { claims: { sub: ID[TOKENS[token]], email: EMAIL[TOKENS[token]], role: 'authenticated' } }, error: null }
     : { data: null, error: { message: 'invalid JWT' } });
 auth.supabaseAdmin.auth.admin.getUserById = async (id) => ({ data: { user: ACCOUNTS.find((row) => row.user_id === id) ? { email: ACCOUNTS.find((row) => row.user_id === id).email } : null }, error: null });
+const deletedUsers = [];
+auth.supabaseAdmin.auth.admin.deleteUser = async (id) => { deletedUsers.push(id); return { data: {}, error: null }; };
 
 const team = require('../teamAccess');
 const { requireModule, onlyFor, clearTeamCache } = team;
@@ -88,7 +91,7 @@ async function main() {
         const mounts = [...source.matchAll(/^app\.use\('([^']+)',\s*requireAuth,([^\n]*)/gm)].map((match) => ({ path: match[1], rest: match[2] }));
         assert.ok(mounts.length >= 20, `found ${mounts.length} mounts`);
         // Areas checked inside the router, or open to every signed-in account on purpose.
-            const inRouter = new Set(['/api/kyc', '/api/technicians', '/api/storage', '/api/workspaces', '/api/team']);
+            const inRouter = new Set(['/api/kyc', '/api/technicians', '/api/storage', '/api/workspaces', '/api/team', '/api/customer-pipe-orders', '/api/factory', '/api/factory/attendance', '/api/factory/allocations', '/api/factory/reports', '/api/factory/production']);
         for (const mount of mounts) {
             if (inRouter.has(mount.path)) continue;
             if (mount.path === '/api' && /^\s*\(req, res\) => \{\s*$/.test(mount.rest)) continue; // the final 404 catch-all
@@ -143,7 +146,8 @@ async function main() {
             const list = await call('GET', '/team', 'boss');
             assert.equal(list.status, 200);
             assert.equal(list.data.company_owner.email, 'boss@sudarshan.in');
-            assert.equal(list.data.accounts.length, ACCOUNTS.length);
+            assert.equal(list.data.accounts.length, ACCOUNTS.length - 1, 'hidden admin excluded');
+            assert.ok(!list.data.accounts.some((row) => row.email === EMAIL.hidden));
             assert.ok(list.data.accounts.find((row) => row.user_id === ID.boss).env_super_admin);
         });
 
@@ -227,6 +231,27 @@ async function main() {
             assert.deepEqual((await call('GET', '/quotations', 'docs')).data, { owner: ID.owner2 });
             assert.deepEqual((await call('GET', '/contacts', 'boss')).data, { owner: ID.owner2, shared: true }, 'the super admin now works on that data too');
             assert.equal((await call('GET', '/team', 'boss')).data.company_owner.email, EMAIL.owner2);
+        });
+
+        await check('hidden super admin has all access but is not listed on Team & access', async () => {
+            const hiddenMe = await call('GET', '/team/me', 'hidden');
+            assert.equal(hiddenMe.data.super_admin, true);
+            assert.deepEqual(hiddenMe.data.permissions, team.MODULES);
+            const list = await call('GET', '/team', 'hidden');
+            assert.equal(list.status, 200, 'hidden admin can manage the team');
+            assert.ok(!list.data.accounts.some((row) => row.email === EMAIL.hidden), 'hidden email is not listed');
+            assert.equal((await call('PUT', `/team/members/${ID.hidden}`, 'boss', { body: { permissions: [], is_super_admin: false } })).data.code, 'TEAM_ENV_SUPER_ADMIN');
+            assert.equal((await call('DELETE', `/team/accounts/${ID.hidden}`, 'boss')).data.code, 'TEAM_ENV_SUPER_ADMIN');
+        });
+
+        await check('registered email/account can be removed; self, env super admins and company owner refused', async () => {
+            assert.equal((await call('DELETE', `/team/accounts/${ID.nobody}`, 'wa')).status, 403, 'only super admins');
+            assert.equal((await call('DELETE', `/team/accounts/${ID.boss}`, 'boss')).data.code, 'TEAM_ENV_SUPER_ADMIN');
+            assert.equal((await call('PUT', `/team/members/${ID.wa}`, 'boss', { body: { permissions: [], is_super_admin: true } })).status, 200);
+            assert.equal((await call('DELETE', `/team/accounts/${ID.wa}`, 'wa')).data.code, 'TEAM_SELF_REMOVE');
+            assert.equal((await call('DELETE', `/team/accounts/${ID.owner2}`, 'boss')).data.code, 'TEAM_COMPANY_OWNER');
+            assert.equal((await call('DELETE', `/team/accounts/${ID.tech}`, 'boss')).status, 200);
+            assert.deepEqual(deletedUsers, [ID.tech]);
         });
     } finally {
         server.close();

@@ -163,6 +163,10 @@ function AccountRow({ account, isSelf, onSaved }) {
     if (!window.confirm(`Remove all access from ${account.email}? They will see "waiting for access" until someone gives access again.`)) return
     run(() => teamRequest(`/members/${account.user_id}`, { method: 'DELETE' }), `Removed all access from ${account.email}.`)
   }
+  const removeEmail = () => {
+    if (!window.confirm(`Remove the account registered with ${account.email}? They will no longer be able to sign in and will disappear from this list. This cannot be undone.`)) return
+    run(() => teamRequest(`/accounts/${account.user_id}`, { method: 'DELETE' }), `Removed the account ${account.email}.`)
+  }
 
   return (
     <li className={`panel team-row${editing ? ' is-editing' : ''}`}>
@@ -174,8 +178,12 @@ function AccountRow({ account, isSelf, onSaved }) {
           </small>
         </div>
         <AccessSummary account={account} />
+        {!editing && !locked && !isSelf && !account.company_owner && (
+          <button type="button" className="ghost-btn team-remove-head" onClick={removeEmail} disabled={busy}><Icon name="trash" size={15} /> Remove email</button>
+        )}
         {!editing && !locked && <button type="button" className="secondary-btn" onClick={open}>Edit</button>}
       </div>
+      {error && !editing && <div className="notice error" role="alert">{error}</div>}
       {locked && <small className="field-help">Set on the server (SUPER_ADMIN_EMAILS); change it there.</small>}
       {editing && (
         <div className="team-edit">
@@ -189,6 +197,9 @@ function AccountRow({ account, isSelf, onSaved }) {
             <button type="button" className="ghost-btn" onClick={() => setEditing(false)} disabled={busy}>Cancel</button>
             {!isSelf && (account.super_admin || account.permissions.length > 0) && (
               <button type="button" className="ghost-btn team-remove" onClick={removeAll} disabled={busy}><Icon name="trash" size={15} /> Remove all access</button>
+            )}
+            {!isSelf && !account.company_owner && (
+              <button type="button" className="ghost-btn team-remove" onClick={removeEmail} disabled={busy}><Icon name="trash" size={15} /> Remove email</button>
             )}
           </div>
         </div>
