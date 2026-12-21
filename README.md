@@ -8,6 +8,39 @@ Node/Express backend (Supabase, Baileys, WhatsApp Business Cloud API).
 The backend deploys from `render.yaml` as a Node web service
 (`rootDir: backend`, `startCommand: node src/server.js`).
 
+### Health check and keep-alive
+
+`GET /health` is public (no auth, no rate limit, no database query) and returns:
+
+```json
+{ "status": "healthy", "service": "Sudarshan Portal", "uptime": 12345, "timestamp": "2026-01-01T00:00:00.000Z" }
+```
+
+`GET /api/health` is kept for existing callers and returns the same data with
+`status: "ok"`. The server binds its port before database checks run, so the
+health endpoint answers even while Supabase is slow or unreachable; database
+checks run in the background with a timeout (`STARTUP_CHECK_TIMEOUT_MS`,
+default 15 s).
+
+Render's `healthCheckPath` only runs during deploys. To keep a Free web service
+awake, an external scheduler must make a successful request at least every
+15 minutes:
+
+- **cron-job.org / similar HTTP scheduler:** `GET https://<your-service>.onrender.com/health`
+  every 10 minutes, timeout 60 s (Free cold starts can take up to ~50 s), enable
+  failure notifications/retries. If the job is disabled after failures, the
+  service will sleep.
+- **Render Cron Job or server cron:** run `node backend/scripts/keepalive-ping.js`
+  with `HEALTH_URL=https://<your-service>.onrender.com/health`. It logs HTTP
+  status and response time, retries temporary failures with exponential
+  backoff, handles DNS/connection/timeout errors, prevents overlapping runs
+  with a lock file, and exits non-zero when the ping fails.
+
+Free plan limits: a service active 24/7 uses ~730 of the 750 free instance
+hours per month; extra restarts/deploys or a second free service can exhaust
+the quota and suspend the service. Free services also sleep after ~15 minutes
+without traffic.
+
 > **⚠️ Scheduled campaigns need an always-on plan.**
 > The service is configured with `plan: free` in `render.yaml`. **On the
 > Free plan Render spins the service down after ~15 minutes of inactivity,

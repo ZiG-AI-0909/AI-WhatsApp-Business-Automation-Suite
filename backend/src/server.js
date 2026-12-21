@@ -98,17 +98,40 @@ app.use((req, _res, next) => {
     next();
 });
 
-// Public health endpoint — deliberately reports no global WhatsApp status:
-// connection state is per-user now, so there is nothing meaningful to show
-// without an authenticated user.
-app.use('/api/health', require('./middleware/rateLimiterMiddleware').mutationLimiter);
-app.get('/api/health', (_req, res) => {
-    res.json({
-        status: 'ok',
-        timestamp: new Date().toISOString(),
-        whatsapp: { mode: 'per-user', note: 'WhatsApp connection status is scoped per user. Use GET /api/whatsapp/status with an auth token.' },
-    });
-});
+// Public health endpoints — no auth, no rate limit, no database query. Used by
+// Render's health check and an external keep-alive Cron Job. GET /health is
+// the lightweight keep-alive endpoint; GET /api/health is kept for existing
+// callers and the cache-header smoke test (status: 'ok').
+function healthResponse(shape) {
+    return (req, res) => {
+        const startedAt = process.hrtime.bigint();
+        try {
+            const uptime = Math.floor(process.uptime());
+            const timestamp = new Date().toISOString();
+            const service = process.env.SERVICE_NAME || 'Sudarshan Portal';
+            const payload = shape === 'healthy'
+                ? { status: 'healthy', service, uptime, timestamp }
+                : {
+                    status: 'ok',
+                    service,
+                    uptime,
+                    timestamp,
+                    whatsapp: { mode: 'per-user', note: 'WhatsApp connection status is scoped per user. Use GET /api/whatsapp/status with an auth token.' },
+                };
+            res.set('Cache-Control', 'no-store');
+            res.status(200).json(payload);
+            const elapsedMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+            console.log(`${new Date().toISOString()} [health] ${req.method} ${req.originalUrl} 200 ${elapsedMs.toFixed(1)}ms uptime=${uptime}s`);
+        } catch (error) {
+            console.error(`${new Date().toISOString()} [health] ${req.method} ${req.originalUrl} failed: ${error.message}`);
+            if (!res.headersSent) {
+                res.status(503).json({ status: 'unhealthy', service: process.env.SERVICE_NAME || 'Sudarshan Portal', timestamp: new Date().toISOString() });
+            }
+        }
+    };
+}
+app.get('/health', healthResponse('healthy'));
+app.get('/api/health', healthResponse('ok'));
 
 app.use('/api/auth', require('./routes/auth'));
 // Public vendor KYC form: unauthenticated, IP rate-limited in the router.
@@ -217,94 +240,135 @@ messageQueue.setIO(io);
 require('./campaigns/deliveryTracker').setIO(io);
 require('./whatsapp/sessionManager').setIO(io);
 
+const STARTUP_CHECK_TIMEOUT_MS = Number(process.env.STARTUP_CHECK_TIMEOUT_MS || 15000);
+
+function withStartupTimeout(label, promise, timeoutMs = STARTUP_CHECK_TIMEOUT_MS) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs} ms`)), timeoutMs);
+    });
+    return Promise.race([Promise.resolve(promise), timeout]).finally(() => clearTimeout(timer));
+}
+
+async function runStartupChecks() {
+    const { isAvailable } = require('./database/supabaseClient');
+    const dbState = () => (isAvailable() ? 'configured' : 'not configured');
+    const checksStartedAt = Date.now();
+    console.log(`${new Date().toISOString()} [startup] database checks started (supabase=${dbState()})`);
+
+    const checks = [
+        ['campaign reliability migration guard', () => startCampaignReliabilityMigrationGuard()],
+        ['quotation migration guard', () => startQuotationMigrationGuard()],
+        // Optional: enables delivery receipts, opt-out records and rate-limit
+        // cooldowns once supabase-campaign-delivery-migration.sql has run.
+        ['campaign delivery migration guard', () => startCampaignDeliveryMigrationGuard()],
+        ['campaign media bucket', () => ensureCampaignMediaBucket()],
+    ];
+    for (const [label, run] of checks) {
+        try {
+            await withStartupTimeout(label, run());
+        } catch (error) {
+            console.error(`${new Date().toISOString()} [startup] ${label} failed: ${error.message}`);
+        }
+    }
+    console.log(`${new Date().toISOString()} [startup] database checks finished in ${Date.now() - checksStartedAt} ms (supabase=${dbState()})`);
+
+    // Sessions are created lazily per user on demand — nothing global
+    // to initialize at startup. Interrupted campaigns resume per owner.
+    // Boot resilience: if the DB read fails (transient outage), retry
+    // with exponential backoff — 5s, doubling, capped at 60s, stopping
+    // after success.
+    const startResumeRetries = () => {
+        let delay = 5000;
+        const attempt = async () => {
+            try {
+                const result = await messageQueue.resumeInterrupted(io);
+                if (result?.ok) {
+                    if (result.resumed) console.log(`[boot] interrupted campaign ${result.resumed} resumed.`);
+                    return; // done (success or nothing to resume)
+                }
+                throw new Error(result?.error || 'resume failed');
+            } catch (error) {
+                const wait = delay;
+                delay = Math.min(delay * 2, 60000);
+                console.error(`[boot] resume retry in ${Math.round(wait / 1000)}s: ${error.message}`);
+                setTimeout(attempt, wait);
+            }
+        };
+        attempt(); // never awaited — retries continue in the background
+    };
+    startResumeRetries();
+    // Bulk email: continue campaigns that were sending before the restart.
+    // Independent of WhatsApp; a missing migration is reported, not fatal.
+    require('./email/emailCampaignService').resumeInterrupted()
+        .then(r => { if (r.resumed) console.log(`[boot] ${r.resumed} email campaign(s) resumed.`); })
+        .catch(error => console.error('[boot] email campaign resume failed:', error.message));
+    schedulerService.startPolling(io);
+    require('./storage/storageJobs').start(io);
+    if (process.env.FACTORY_MODULE_ENABLED === 'true') {
+        const { supabase, isAvailable } = require('./database/supabaseClient');
+        const closeExpiredFactoryAllocations = async () => {
+            if (!isAvailable() || !supabase) return;
+            try {
+                const { error } = await supabase.rpc('factory_close_expired_allocations', { p_actor_id: null, p_now: new Date().toISOString() });
+                if (error && !/function .* does not exist|schema cache/i.test(error.message || '')) console.error('[factory] allocation auto-close failed:', error.message);
+            } catch (error) { console.error('[factory] allocation auto-close failed:', error.message); }
+        };
+        closeExpiredFactoryAllocations();
+        const factoryAllocationTimer = setInterval(closeExpiredFactoryAllocations, 60 * 1000);
+        factoryAllocationTimer.unref?.();
+    }
+}
+
 async function startServer() {
     try {
         // SECURITY: refuse to start without ENCRYPTION_KEY — secrets would
         // otherwise be stored as plaintext. Intentional fail-loud behavior:
         // set ENCRYPTION_KEY (64 hex chars) in the environment first.
         assertEncryptionKey();
-        await startCampaignReliabilityMigrationGuard();
-        await startQuotationMigrationGuard();
-        // Optional: enables delivery receipts, opt-out records and rate-limit
-        // cooldowns once supabase-campaign-delivery-migration.sql has run.
-        await startCampaignDeliveryMigrationGuard();
-        await ensureCampaignMediaBucket();
-
-        // Sessions are created lazily per user on demand — nothing global
-        // to initialize at startup. Interrupted campaigns resume per owner.
-        // Boot resilience: if the DB read fails (transient outage), retry
-        // with exponential backoff — 5s, doubling, capped at 60s, stopping
-        // after success. HTTP and the scheduler boot NORMALLY while retrying
-        // (listen() happens right after the first attempt is SCHEDULED, not
-        // after it succeeds).
-        const startResumeRetries = () => {
-            let delay = 5000;
-            const attempt = async () => {
-                try {
-                    const result = await messageQueue.resumeInterrupted(io);
-                    if (result?.ok) {
-                        if (result.resumed) console.log(`[boot] interrupted campaign ${result.resumed} resumed.`);
-                        return; // done (success or nothing to resume)
-                    }
-                    throw new Error(result?.error || 'resume failed');
-                } catch (error) {
-                    const wait = delay;
-                    delay = Math.min(delay * 2, 60000);
-                    console.error(`[boot] resume retry in ${Math.round(wait / 1000)}s: ${error.message}`);
-                    setTimeout(attempt, wait);
-                }
-            };
-            attempt(); // never awaited — retries continue in the background
-        };
-        startResumeRetries();
-        // Bulk email: continue campaigns that were sending before the restart.
-        // Independent of WhatsApp; a missing migration is reported, not fatal.
-        require('./email/emailCampaignService').resumeInterrupted()
-            .then(r => { if (r.resumed) console.log(`[boot] ${r.resumed} email campaign(s) resumed.`); })
-            .catch(error => console.error('[boot] email campaign resume failed:', error.message));
-        schedulerService.startPolling(io);
-        require('./storage/storageJobs').start(io);
-        if (process.env.FACTORY_MODULE_ENABLED === 'true') {
-            const { supabase, isAvailable } = require('./database/supabaseClient');
-            const closeExpiredFactoryAllocations = async () => {
-                if (!isAvailable() || !supabase) return;
-                try {
-                    const { error } = await supabase.rpc('factory_close_expired_allocations', { p_actor_id: null, p_now: new Date().toISOString() });
-                    if (error && !/function .* does not exist|schema cache/i.test(error.message || '')) console.error('[factory] allocation auto-close failed:', error.message);
-                } catch (error) { console.error('[factory] allocation auto-close failed:', error.message); }
-            };
-            closeExpiredFactoryAllocations();
-            const factoryAllocationTimer = setInterval(closeExpiredFactoryAllocations, 60 * 1000);
-            factoryAllocationTimer.unref?.();
-        }
-        server.listen(PORT, () => {
-            console.log(`🚀 Sudarshan Pipes AI Assistant API started on http://localhost:${PORT}`);
-            console.log('📱 WhatsApp sessions: per-user (lazy) — users connect via their own QR.');
-        });
     } catch (error) {
-        console.error('Failed to start server:', error);
+        console.error(`${new Date().toISOString()} [startup] failed: ${error.message}`);
         process.exit(1);
     }
+
+    // Bind the port FIRST so Render's port scan and health checks succeed
+    // even when database checks are slow or Supabase is unreachable. All
+    // database work runs in the background with a timeout per check.
+    server.listen(PORT, () => {
+        console.log(`${new Date().toISOString()} [startup] Sudarshan Portal API listening on port ${PORT} pid=${process.pid} env=${process.env.NODE_ENV || 'development'} uptime=${Math.floor(process.uptime())}s`);
+        console.log('📱 WhatsApp sessions: per-user (lazy) — users connect via their own QR.');
+    });
+
+    runStartupChecks().catch((error) => {
+        console.error(`${new Date().toISOString()} [startup] background init failed: ${error.message}`);
+    });
 }
 
 startServer();
 
 // DEBUG: never let background promise rejections disappear silently.
 process.on('unhandledRejection', (reason) => {
-    console.error('[process] UNHANDLED REJECTION:', reason);
+    console.error(`${new Date().toISOString()} [process] UNHANDLED REJECTION uptime=${Math.floor(process.uptime())}s:`, reason);
 });
 process.on('uncaughtException', (error) => {
-    console.error('[process] UNCAUGHT EXCEPTION:', error);
+    console.error(`${new Date().toISOString()} [process] UNCAUGHT EXCEPTION uptime=${Math.floor(process.uptime())}s:`, error);
 });
 
-process.on('SIGINT', async () => {
-    console.log('Shutting down gracefully...');
-    try { await sessionManager.shutdown(); } catch (error) {}
-    server.close(() => process.exit(0));
-});
-process.on('SIGTERM', async () => {
-    try { await sessionManager.shutdown(); } catch (error) {}
-    server.close(() => process.exit(0));
-});
+function shutdown(signal) {
+    console.log(`${new Date().toISOString()} [shutdown] ${signal} received uptime=${Math.floor(process.uptime())}s — closing HTTP server`);
+    const forceExit = setTimeout(() => {
+        console.error(`${new Date().toISOString()} [shutdown] forced exit after 10s`);
+        process.exit(1);
+    }, 10000);
+    server.close(() => {
+        clearTimeout(forceExit);
+        console.log(`${new Date().toISOString()} [shutdown] HTTP server closed`);
+        process.exit(0);
+    });
+    sessionManager.shutdown()
+        .catch((error) => console.error(`${new Date().toISOString()} [shutdown] session shutdown failed: ${error.message}`));
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 module.exports = { app, server, io };

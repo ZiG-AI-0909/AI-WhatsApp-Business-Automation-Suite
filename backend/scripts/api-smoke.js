@@ -19,6 +19,9 @@ function registeredRoutes() {
     }
 
     const routes = [];
+    if (/app\.get\(\s*['"]\/health['"]/.test(serverSource)) {
+        routes.push({ method: 'GET', path: '/health', protected: false });
+    }
     if (/app\.get\(\s*['"]\/api\/health['"]/.test(serverSource)) {
         routes.push({ method: 'GET', path: '/api/health', protected: false });
     }
