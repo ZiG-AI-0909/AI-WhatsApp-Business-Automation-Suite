@@ -143,7 +143,7 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
-  const [status, setStatus] = useState('')
+  const [submissionType, setSubmissionType] = useState('')
   const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
 
@@ -165,7 +165,7 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
     return () => { cancelled = true }
   }, [])
 
-  const query = new URLSearchParams(Object.entries({ status, q, ...registeredByParams(registeredBy) }).filter(([, value]) => value)).toString()
+  const query = new URLSearchParams(Object.entries({ q, submissionType, ...registeredByParams(registeredBy) }).filter(([, value]) => value)).toString()
   useEffect(() => {
     let cancelled = false
     setLoading(true)
@@ -191,7 +191,7 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
   }, [memberId, query])
   const memberStats = memberId && staffStats?.id === memberId ? staffStats.row : null
 
-  const filtered = Boolean(status || q || registeredBy)
+  const filtered = Boolean(q || registeredBy || submissionType)
   const rows = data?.registrations || []
   const employeeStats = new Map((staffReport?.staff || []).map((row) => [row.id, row]))
 
@@ -251,10 +251,12 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
       </section>
 
       <section className="panel kyc-filters" aria-label="Partner registration filters">
-        <label className="form-label">Status
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">All statuses</option>
-            {Object.entries(STATUS_META).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
+        <label className="form-label">Registration details
+          <select value={submissionType} onChange={(event) => setSubmissionType(event.target.value)}>
+            <option value="">All registrations</option>
+            <option value="aadhaar">Aadhaar card uploaded</option>
+            <option value="map">Map location link added</option>
+            <option value="manual">Manual (no Aadhaar card or map link)</option>
           </select>
         </label>
         <label className="form-label">Registered by
@@ -273,7 +275,7 @@ export function TechnicianList({ onOpen, onOpenStaff, registeredBy = '', setRegi
         <label className="form-label kyc-filter-search">Search
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, shop, mobile, place, district, employee" />
         </label>
-        {filtered && <button type="button" className="ghost-btn" onClick={() => { setSearch(''); setQ(''); setStatus(''); setRegisteredBy('') }}>Clear filters</button>}
+        {filtered && <button type="button" className="ghost-btn" onClick={() => { setSearch(''); setQ(''); setSubmissionType(''); setRegisteredBy('') }}>Clear filters</button>}
       </section>
 
       {error && <div className="notice error" role="alert">{error}</div>}
@@ -420,7 +422,7 @@ export function TechnicianDetail({ id, onBack }) {
       setRegistration((current) => ({ ...current, ...data.registration }))
       setReview(reviewFrom(data.registration))
       setSavedReview(reviewFrom(data.registration))
-      setNotice({ type: 'success', text: `Saved. Status: ${STATUS_META[data.registration.status]?.label || data.registration.status}.` })
+      setNotice({ type: 'success', text: 'Review remarks saved.' })
     } catch (err) {
       setNotice({ type: 'error', text: friendlyErrorMessage(err, { context: 'Save review' }) })
     } finally {
@@ -528,12 +530,6 @@ export function TechnicianDetail({ id, onBack }) {
       <form onSubmit={save} className="kyc-review-form">
         <DetailSection number={3} title="Review">
           <div className="kyc-review-grid">
-            <label className="form-label">Status
-              <select value={review.status} onChange={(event) => setReview({ ...review, status: event.target.value })}>
-                {Object.entries(STATUS_META).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
-              </select>
-              {err('status')}
-            </label>
             <label className="form-label kyc-review-wide">Remarks
               <textarea value={review.review_remarks} onChange={(event) => setReview({ ...review, review_remarks: event.target.value })} maxLength={2000} rows={3} placeholder="Call notes, visit date, partner code…" />
               {err('review_remarks')}

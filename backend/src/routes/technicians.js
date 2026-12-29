@@ -35,13 +35,14 @@ router.get('/', async (req, res) => {
     }
 });
 
-// Same filters as the list (status, search), so the file matches the screen.
+// Same filters as the list, so the file matches the screen.
 router.get('/export/excel', async (req, res) => {
     try {
         const filters = service.readFilters(req.query);
         const { rows } = await service.exportRegistrations(filters);
         const label = [
             filters.status && `status=${filters.status}`,
+            filters.submissionType && `registration details=${filters.submissionType}`,
             filters.source && `registered by=${filters.source}`,
             filters.staff && `staff=${req.query.staff_label || filters.staff}`,
             req.query.from && `from=${req.query.from}`,

@@ -15,7 +15,7 @@ const TABLE = 'technician_partner_registrations';
 const PREFIX = 'technicians';
 const LIST_LIMIT = 1000;
 const EXPORT_LIMIT = 5000;
-const LIST_COLUMNS = 'id, submitted_at, status, full_name, shop_name, mobile, place, district, state, shop_maps_url, registration_source, staff_code, staff_name';
+const LIST_COLUMNS = 'id, submitted_at, status, full_name, shop_name, mobile, place, district, state, shop_maps_url, documents, registration_source, staff_code, staff_name';
 const SOURCES = ['self', 'referral', 'staff'];
 const MIGRATION_MESSAGE = 'Technician partner registration needs a database update: run supabase-technician-registration-migration.sql, then supabase-technician-staff-migration.sql, in the Supabase SQL Editor.';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -127,6 +127,7 @@ function readFilters(query = {}) {
         status: STATUSES.includes(query.status) ? query.status : '',
         source: SOURCES.includes(query.source) ? query.source : '',
         staff: UUID.test(String(query.staff || '')) ? String(query.staff).toLowerCase() : '',
+        submissionType: ['aadhaar', 'map', 'manual'].includes(query.submissionType) ? query.submissionType : '',
         // Strip PostgREST filter syntax characters from free text.
         q: String(query.q || '').replace(/[,()*%\\:"]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80),
         from: indiaDayStart(query.from),
@@ -152,14 +153,27 @@ async function queryRegistrations(filters, { columns, limit }) {
     }
     const { data, error, count } = await query.order('submitted_at', { ascending: false }).range(0, limit - 1);
     if (error) throw dbError(error, 'Could not load technician registrations.');
-    return { rows: data || [], total: count ?? (data || []).length, limit };
+    let rows = data || [];
+    if (filters.submissionType) {
+        rows = rows.filter((row) => {
+            const hasAadhaar = Boolean(row.documents?.aadhaar?.path || row.documents?.aadhaar?.archived);
+            const hasMap = Boolean(row.shop_maps_url);
+            if (filters.submissionType === 'aadhaar') return hasAadhaar;
+            if (filters.submissionType === 'map') return hasMap;
+            return !hasAadhaar && !hasMap;
+        });
+    }
+    return { rows, total: filters.submissionType ? rows.length : (count ?? rows.length), limit };
 }
 
 /** List rows carry only the key fields. */
 async function listRegistrations(filters) {
     const result = await queryRegistrations(filters, { columns: LIST_COLUMNS, limit: LIST_LIMIT });
     const fields = LIST_COLUMNS.split(',').map((column) => column.trim());
-    result.rows = result.rows.map((row) => Object.fromEntries(fields.map((field) => [field, row[field] ?? null])));
+    result.rows = result.rows.map((row) => ({
+        ...Object.fromEntries(fields.filter((field) => field !== 'documents').map((field) => [field, row[field] ?? null])),
+        has_aadhaar_document: Boolean(row.documents?.aadhaar?.path || row.documents?.aadhaar?.archived),
+    }));
     return result;
 }
 
