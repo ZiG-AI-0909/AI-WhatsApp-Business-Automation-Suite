@@ -77,20 +77,23 @@ async function saveSetting(userId, key, value) {
         throw new Error('Supabase is not configured');
     }
     const storedValue = encryptSettingIfSecret(key, value); // API keys never stored as plaintext
-    await db.insert('app_settings', {
-        key,
-        value: storedValue,
-        user_id: userId,
-        updated_at: new Date(),
-    }).then(() => {
-        // On conflict, update
-    }).catch(() => {
-        // If insert fails (duplicate (user_id, key)), update instead
-        db.update('app_settings', {
+    try {
+        await db.insert('app_settings', {
+            key,
+            value: storedValue,
+            user_id: userId,
+            updated_at: new Date(),
+        });
+    } catch (insertError) {
+        // Existing settings are updated on the composite-key conflict. Wait
+        // for this write before returning so an immediate email test reads the
+        // newly saved credential instead of the previous one.
+        const updated = await db.update('app_settings', {
             value: storedValue,
             updated_at: new Date(),
         }, 'user_id = ? AND key = ?', [userId, key]);
-    });
+        if (!updated.length) throw insertError;
+    }
 }
 
 async function mergedSetting(key, userId) {
