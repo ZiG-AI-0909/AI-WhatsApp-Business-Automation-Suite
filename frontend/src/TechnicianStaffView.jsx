@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import Badge from './components/Badge.jsx'
 import EmptyState from './components/EmptyState.jsx'
 import Icon from './components/Icon.jsx'
 import { apiFetch, apiFetchRaw } from './api.js'
@@ -21,7 +20,7 @@ import { EMPLOYEE_FORM_PATH, EMPLOYEE_SOURCE_META, EMPLOYEE_STATES, filterEmploy
 // PINs are never shown here (only their hash exists).
 // ─────────────────────────────────────────────────────────────────────────────
 
-const EMPTY_FORM = { full_name: '', phone: '', state: '', email: '', pin: '', target_count: '', target_period: 'month', account_email: '', active: true }
+const EMPTY_FORM = { full_name: '', phone: '', state: '', email: '', pin: '', target_count: '', target_period: 'month', account_email: '' }
 
 function errorText(err, context) {
   return err?.code === 'TECH_MIGRATION_PENDING' ? err.message : friendlyErrorMessage(err, { context })
@@ -39,7 +38,6 @@ function StaffForm({ initial, onSaved, onDeleted, onCancel }) {
     target_count: initial.target_count ?? '',
     target_period: initial.target_period || 'month',
     account_email: initial.account_email || '',
-    active: initial.active,
   }))
   const [fieldErrors, setFieldErrors] = useState({})
   const [notice, setNotice] = useState(null)
@@ -140,10 +138,6 @@ function StaffForm({ initial, onSaved, onDeleted, onCancel }) {
           <small className="field-help">If this person signs in to this app, link their account and the form recognises them without a PIN.</small>
           {err('account_email')}
         </label>
-        <label className="form-label tech-checkbox">
-          <span><input type="checkbox" checked={form.active} onChange={set('active')} /> Active</span>
-          <small className="field-help">Inactive employees cannot register partners. Their past registrations stay.</small>
-        </label>
       </div>
       {notice && <div className="notice error" role="alert">{notice}</div>}
       <div className="button-row">
@@ -186,12 +180,11 @@ function RegistrationLinkPanel() {
   )
 }
 
-// ── Employee directory (search, state filter, status, export) ──────────────
+// ── Employee directory (search, state filter, export) ─────────────────────
 
-function EmployeeDirectory({ roster, loading, performance, onEdit, onChanged, onShowRegistrations }) {
+function EmployeeDirectory({ roster, loading, onEdit, onShowRegistrations }) {
   const [search, setSearch] = useState('')
   const [state, setState] = useState('')
-  const [busyId, setBusyId] = useState(null)
   const [exporting, setExporting] = useState(false)
   const [message, setMessage] = useState(null)
 
@@ -201,29 +194,7 @@ function EmployeeDirectory({ roster, loading, performance, onEdit, onChanged, on
     for (const row of roster) if (row.state) counts.set(row.state, (counts.get(row.state) || 0) + 1)
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   }, [roster])
-  const activeCount = roster.filter((row) => row.active).length
   const filtered = Boolean(search.trim() || state)
-
-  const toggleActive = async (row) => {
-    if (row.active && !window.confirm(`Deactivate ${row.full_name} (${row.staff_code})? They will no longer be able to register partners. Their history stays.`)) return
-    setBusyId(row.id)
-    setMessage(null)
-    try {
-      const response = await apiFetchRaw(`/technicians/staff/${row.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ active: !row.active }),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok || !data.staff) throw Object.assign(new Error(data.error || `Could not save (${response.status}).`), { status: response.status })
-      setMessage({ type: 'success', text: `${data.staff.full_name} (${data.staff.staff_code}) is now ${data.staff.active ? 'active' : 'inactive'}.` })
-      onChanged()
-    } catch (err) {
-      setMessage({ type: 'error', text: friendlyErrorMessage(err, { context: 'Change employee status' }) })
-    } finally {
-      setBusyId(null)
-    }
-  }
 
   const exportExcel = async () => {
     setExporting(true)
@@ -255,8 +226,6 @@ function EmployeeDirectory({ roster, loading, performance, onEdit, onChanged, on
       <div className="stats-grid compact-stats" aria-label="Employee totals">
         {[
           ['Total employees', roster.length, 'blue'],
-          ['Active', activeCount, 'green'],
-          ['Inactive', roster.length - activeCount, 'amber'],
           ['States covered', byState.length, 'blue'],
         ].map(([label, value, accent]) => <article className={`stat-card ${accent}`} key={label}><span>{label}</span><strong>{value}</strong></article>)}
       </div>
@@ -304,16 +273,13 @@ function EmployeeDirectory({ roster, loading, performance, onEdit, onChanged, on
                   <th scope="col">Name</th>
                   <th scope="col">Mobile</th>
                   <th scope="col">State</th>
-                  <th scope="col">Applications by status</th>
                   <th scope="col">Registered</th>
-                  <th scope="col">Status</th>
                   <th scope="col"><span className="visually-hidden">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => {
                   const source = EMPLOYEE_SOURCE_META[row.registration_source] || EMPLOYEE_SOURCE_META.manual
-                  const counts = performance.get(row.id)
                   return (
                     <tr key={row.id}>
                       <td><strong className="emp-id">{row.staff_code}</strong></td>
@@ -323,22 +289,12 @@ function EmployeeDirectory({ roster, loading, performance, onEdit, onChanged, on
                       </td>
                       <td className="num">{row.phone ? <a href={`tel:+91${row.phone}`}>{row.phone}</a> : <span className="kyc-empty">—</span>}</td>
                       <td>{row.state || <span className="kyc-empty">Not set</span>}</td>
-                      <td className="emp-application-counts">
-                        {counts ? <>
-                          <strong>{counts.submitted} total</strong>
-                          <small className="kyc-row-sub">Pending {counts.pending} · Approved {counts.approved} · Rejected {counts.rejected}</small>
-                        </> : <span className="kyc-empty">{performance.size ? '0 total' : 'Loading…'}</span>}
-                      </td>
                       <td className="num">
                         {formatDate(row.created_at, { withTime: true })}
                         <small className="kyc-row-sub">{source.label}</small>
                       </td>
-                      <td><Badge tone={row.active ? 'success' : 'neutral'} dot>{row.active ? 'Active' : 'Inactive'}</Badge></td>
                       <td>
                         <div className="button-row">
-                          <button type="button" className="ghost-btn" onClick={() => toggleActive(row)} disabled={busyId === row.id}>
-                            {busyId === row.id ? 'Saving…' : row.active ? 'Deactivate' : 'Activate'}
-                          </button>
                           <button type="button" className="ghost-btn" onClick={() => onShowRegistrations(row)}>Partner forms</button>
                           <button type="button" className="secondary-btn" onClick={() => onEdit(row)}>Edit</button>
                         </div>
@@ -359,7 +315,6 @@ function EmployeeDirectory({ roster, loading, performance, onEdit, onChanged, on
 
 export default function TechnicianStaffView({ onBack, onShowRegistrations }) {
   const [roster, setRoster] = useState([])
-  const [performance, setPerformance] = useState(new Map())
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(null) // null | staff row
@@ -369,14 +324,10 @@ export default function TechnicianStaffView({ onBack, onShowRegistrations }) {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    Promise.all([apiFetch('/technicians/staff'), apiFetch('/technicians/staff/performance')])
-      .then(([list, report]) => {
+    apiFetch('/technicians/staff')
+      .then((list) => {
         if (cancelled) return
         setRoster(list.staff || [])
-        setPerformance(new Map((report.staff || []).map((member) => [member.id, {
-          ...member,
-          pending: Math.max(0, member.submitted - member.approved - member.rejected),
-        }])))
         setError('')
       })
       .catch((err) => { if (!cancelled) setError(errorText(err, 'Staff members')) })
@@ -403,7 +354,7 @@ export default function TechnicianStaffView({ onBack, onShowRegistrations }) {
       <div className="view-toolbar">
         <div>
           <h2>Staff members &amp; targets</h2>
-          <p className="muted-copy">Manage employee registration, access, and targets here. Application totals and status by employee are shown on the Mechanic / technician partner registrations page.</p>
+          <p className="muted-copy">Manage employee registration and targets here.</p>
         </div>
       </div>
 
@@ -417,10 +368,8 @@ export default function TechnicianStaffView({ onBack, onShowRegistrations }) {
 
       <EmployeeDirectory
         roster={roster}
-        performance={performance}
         loading={loading}
         onEdit={(member) => { setEditing(member); setNotice(null); window.scrollTo(0, 0) }}
-        onChanged={() => setReload((value) => value + 1)}
         onShowRegistrations={onShowRegistrations}
       />
     </div>
