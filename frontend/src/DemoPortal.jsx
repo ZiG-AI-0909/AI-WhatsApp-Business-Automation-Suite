@@ -17,7 +17,6 @@ const NAV_GROUPS = [
   { title: 'Documents', items: ['Document Intelligence', 'Image Extractor', 'Submitted Forms'] },
   { title: 'Operations', items: ['Production Management', 'Orders', 'Factory'] },
   { title: 'Export', items: ['Proforma Maker'] },
-  { title: 'AI tools', items: ['Ask AI'] },
   { title: 'Setup', items: ['Team & access', 'Storage', 'Settings'] },
 ]
 
@@ -37,7 +36,6 @@ const NAV_META = {
   'Production Management': { icon: 'layers' },
   Orders: { icon: 'receipt' },
   Factory: { icon: 'layers' },
-  'Ask AI': { icon: 'sparkles' },
   'Knowledge Base': { icon: 'book', label: 'Knowledge base' },
   'WhatsApp Connection': { icon: 'phone', label: 'WhatsApp connection' },
   Settings: { icon: 'sliders' },
@@ -516,29 +514,6 @@ function ProformaMakerView() {
   )
 }
 
-function AskAiView() {
-  return (
-    <section className="panel chat-panel">
-      <div className="chat-header">
-        <div><h2>Ask AI</h2><small>Answers are limited to your knowledge base</small></div>
-      </div>
-      <div className="chat-scroll">
-        <div className="chat-row chat-row-user"><div className="chat-bubble chat-bubble-user">Show me the sample product details.</div></div>
-        <div className="chat-row chat-row-assistant">
-          <div className="chat-bubble chat-bubble-assistant">
-            <div className="chat-text">This is a sample answer. In the live portal, answers are generated from your uploaded knowledge documents, and confidential details stay private.</div>
-            <div className="chat-sources"><span className="tag muted">Sample source •••</span></div>
-          </div>
-        </div>
-      </div>
-      <div className="chat-input-row">
-        <input placeholder="Ask AI is disabled in the view-only preview" readOnly disabled />
-        <DisabledButton tone="primary" icon="send">Send</DisabledButton>
-      </div>
-    </section>
-  )
-}
-
 function TeamAccessView() {
   return (
     <>
@@ -633,7 +608,6 @@ const VIEWS = {
   Orders: OrdersView,
   Factory: FactoryView,
   'Proforma Maker': ProformaMakerView,
-  'Ask AI': AskAiView,
   'Team & access': TeamAccessView,
   Storage: StorageView,
   Settings: SettingsView,

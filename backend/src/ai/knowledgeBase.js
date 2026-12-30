@@ -17,13 +17,11 @@ class KnowledgeBase {
             //
             // AUDIENCE ISOLATION: this method feeds the CUSTOMER-FACING
             // WhatsApp auto-reply (incomingMessageService). Documents marked
-            // internal_only (platform how-to guide, staff procedures, internal
+            // internal_only (staff procedures, internal
             // pricing) must NEVER be eligible here regardless of retrieval
             // score — the filter is applied at the document-listing stage, so
             // internal chunks are never even fetched, let alone sent to a
-            // customer. The internal Ask AI assistant is fully decoupled
-            // from this store (it answers from ai/builtInKnowledge.js),
-            // so a user's own internal_only docs are likewise excluded
+            // customer. A user's own internal_only docs are likewise excluded
             // from every customer reply.
             const docWhere = 'user_id = ? AND status = ? AND internal_only = ?';
             const docParams = [userId, 'active', false];
@@ -77,8 +75,8 @@ class KnowledgeBase {
 
     /**
      * Create (or replace) a document and rebuild its retrieval chunks.
-     * internal_only marks staff-only content: searchable by Ask AI,
-     * excluded from customer-facing auto-replies (see getRelevantContext).
+     * internal_only marks staff-only content, excluded from customer-facing
+     * auto-replies (see getRelevantContext).
      */
     async addDocument(userId, name, category, content, filePath = null, { internalOnly = false } = {}) {
         const existing = await db.getOne('knowledge_documents', 'name', name, userId);

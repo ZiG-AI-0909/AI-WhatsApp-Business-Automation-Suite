@@ -6,10 +6,8 @@
 //      the "Sudarshan Pipes — Company Profile" document on their
 //      first Knowledge Base load — a normal, editable document row
 //      plus retrieval chunks, nothing special/protected about it.
-//   1b. The platform how-to guide is NOT seeded into the Knowledge
-//      Base anymore: it lives in the Ask AI built-in knowledge module
-//      (ai/builtInKnowledge.js), which is staff-audience-only and
-//      cannot leak into a customer's WhatsApp auto-reply by design.
+//   1b. The platform how-to guide is not seeded into the customer-facing
+//      Knowledge Base.
 //   2. An existing user with their OWN documents and customized
 //      app_settings is NOT touched by seeding (seed only runs when
 //      the knowledge base is completely empty).
@@ -163,7 +161,7 @@ async function test1_freshUserSeeded() {
     await handler(req, res);
 
     const docs = state.rows.knowledge_documents.filter(d => d.user_id === FRESH_USER);
-    assert.strictEqual(docs.length, 1, 'only the company profile is seeded (platform doc lives in Ask AI built-in knowledge)');
+    assert.strictEqual(docs.length, 1, 'only the company profile is seeded');
     assert.ok(docs.some(d => d.name === 'Sudarshan Pipes — Company Profile' && d.category === 'Company Profile'), 'company profile seeded');
     assert.ok(docs.every(d => d.status === 'active'), 'normal active documents — not locked/protected');
 
@@ -178,13 +176,11 @@ async function test1_freshUserSeeded() {
     // The route handler returns the doc with content_length (UI-compatible).
     assert.ok(responseBody[0].content_length > 0, 'list shape matches Knowledge Base UI expectations');
 
-    // AI retrieval on a relevant query finds the profile.
+    // Retrieval on a relevant query finds the profile.
     const context = await knowledgeBase.getRelevantContext('HDPE pipes manufacturing capacity', 4, FRESH_USER);
     assert.ok(context.includes('Sudarshan Pipes'), 'AI context includes the seed document');
 
-    // The platform doc is NOT in the Knowledge Base at all — Ask AI
-    // carries it as built-in knowledge (staff audience), so there is
-    // nothing to exclude from customer retrieval by construction.
+    // Platform help is not part of customer-facing Knowledge Base data.
     assert.ok(!docs.some(d => d.name === 'How to Use This Platform'), 'platform how-to doc is NOT seeded into the Knowledge Base');
     console.log('✅ Test 1 passed\n');
 }
@@ -206,9 +202,8 @@ async function test2_existingUserUntouched() {
     // Load dashboard + knowledge as the existing user (fire-and-forget path).
     await seedService.seedIfEmpty(EXISTING_USER);
 
-    // Backfill behavior: existing users are left completely untouched —
-    // the platform how-to doc now lives in Ask AI's built-in knowledge,
-    // so there is nothing to backfill into their Knowledge Base.
+    // Existing users are left completely untouched; no platform help
+    // document is backfilled into their Knowledge Base.
     const docsAfter = state.rows.knowledge_documents.filter(d => d.user_id === EXISTING_USER);
     assert.strictEqual(docsAfter.length, docsBefore, 'no documents added for existing user');
     assert.ok(!docsAfter.some(d => d.name === 'How to Use This Platform'), 'no platform doc backfilled into the KB');
@@ -247,14 +242,6 @@ async function test4_seedContentFraming() {
     assert.ok(seedService.SEED_CONTENT.includes('should be treated as marketing figures, not audited'), 'marketing figures carry the not-audited framing');
     assert.ok(seedService.SEED_CONTENT.includes('sales@sudarshanpipes.com'), 'contact info present');
     assert.ok(seedService.SEED_CONTENT.includes('IS 4984:2016'), 'standards present');
-
-    // Platform help content now lives in the Ask AI built-in module.
-    const builtIn = require('../../ai/builtInKnowledge');
-    assert.ok(builtIn.PLATFORM_HELP.includes('HOW TO USE THIS PLATFORM'), 'platform guide present in built-in knowledge');
-    assert.ok(builtIn.PLATFORM_HELP.includes('Document Intelligence'), 'built-in platform guide covers Document Intelligence');
-    assert.ok(builtIn.PLATFORM_HELP.includes('AI toggle'), 'built-in platform guide covers the inbox AI toggle');
-    assert.ok(builtIn.retrieveBuiltInSources('schedule a campaign Excel contacts upload').length > 0, 'built-in retrieval matches platform questions');
-    assert.ok(builtIn.retrieveBuiltInSources('HDPE manufacturing capacity MTPA').length > 0, 'built-in retrieval matches company questions');
 
     // Settings route still resolves defaults for a user with nothing stored.
     const settingsRoute = require('../../routes/settings');

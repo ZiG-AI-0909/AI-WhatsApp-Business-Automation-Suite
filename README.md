@@ -72,15 +72,14 @@ queue changes; the backend checks for it at startup and once per minute.
 2. `supabase-data-migration.sql` — application tables.
 3. `supabase-multitenant-migration.sql` — tenant ownership and isolation.
 4. `supabase-whatsapp-sessions-migration.sql` — per-user WhatsApp sessions.
-5. `supabase-ask-ai-migration.sql` — Ask AI history.
-6. `supabase-knowledge-internal-only-migration.sql` — requires step 5.
-7. `supabase-boq-migration.sql` — document/BOQ storage.
-8. `supabase-product-identification-migration.sql` — product identification.
-9. `supabase-email-migration.sql` — requires the data and multi-tenant migrations.
-10. `supabase-analytics-dashboard-migration.sql` — analytics aggregation.
-11. `supabase-unread-increment-migration.sql` — atomic unread counter RPC.
-12. `supabase-schedule-estimate-migration.sql` — schedule estimate cache.
-13. **`supabase-campaign-reliability-migration.sql` — required before deploying the campaign reliability, queue, and duplicate-draft changes; includes campaign media metadata, queue columns/index, source campaign id, recipient-row data, and atomic per-user queue RPCs.**
+5. `supabase-knowledge-internal-only-migration.sql` — internal-only Knowledge Base documents.
+6. `supabase-boq-migration.sql` — document/BOQ storage.
+7. `supabase-product-identification-migration.sql` — product identification.
+8. `supabase-email-migration.sql` — requires the data and multi-tenant migrations.
+9. `supabase-analytics-dashboard-migration.sql` — analytics aggregation.
+10. `supabase-unread-increment-migration.sql` — atomic unread counter RPC.
+11. `supabase-schedule-estimate-migration.sql` — schedule estimate cache.
+12. **`supabase-campaign-reliability-migration.sql` — required before deploying the campaign reliability, queue, and duplicate-draft changes; includes campaign media metadata, queue columns/index, source campaign id, recipient-row data, and atomic per-user queue RPCs.**
 14. **`supabase-quotation-migration.sql` — required before deploying BOQ to Quotation; run after `supabase-boq-migration.sql` (it needs `boq_documents` and `set_updated_at()`). Adds `quotations`, `quotation_items`, the per-user per-financial-year `quotation_counters` table and the `finalize_quotation` RPC that assigns `SP/2026-27/0001` atomically. Idempotent; if the earlier price-list version of this file was already run, rerun this one to upgrade those tables in place (no data is dropped).**
 
 15. `supabase-shared-access-migration.sql` — shared workspaces. Exposes `private.user_data_shares` to the backend through `resolve_data_owner` and `list_data_owners` (service role only). Idempotent; changes no data. Until it is run, every user keeps working in their own data only.

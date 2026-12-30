@@ -10,7 +10,6 @@ import ProductionManagementView from './stock/ProductionManagementView.jsx'
 import OrdersView from './orders/OrdersView.jsx'
 import { StorageBanner, StorageCard } from './storage/StorageAlerts.jsx'
 import useStorageStatus from './storage/useStorageStatus.js'
-import AskAiView from './AskAiView.jsx'
 import EmailCampaignsView from './EmailCampaignsView.jsx'
 import DocumentIntelView from './DocumentIntelView.jsx'
 import KycSubmissionsView from './KycSubmissionsView.jsx'
@@ -58,7 +57,6 @@ const NAV_GROUPS = [
   { title: 'Operations', items: ['Production Management', 'Orders', 'Factory'] },
   // Its own entry for every signed-in user (no staff allowlist).
   { title: 'Export', items: ['Proforma Maker'] },
-  { title: 'AI tools', items: ['Ask AI'] },
   // Every item is shown only to accounts with its area (team/teamAreas.js);
   // 'Team & access' to super admins only.
   { title: 'Setup', items: ['Team & access', 'Storage', 'Settings'] },
@@ -79,7 +77,6 @@ const NAV_META = {
   'Production Management': { icon: 'layers' },
   Orders: { icon: 'receipt' },
   Factory: { icon: 'layers' },
-  'Ask AI': { icon: 'sparkles' },
   'Knowledge Base': { icon: 'book', label: 'Knowledge base' },
   'WhatsApp Connection': { icon: 'phone', label: 'WhatsApp connection' },
   Settings: { icon: 'sliders' },
@@ -1886,7 +1883,7 @@ function App() {
       .then((data) => { if (!cancelled) setTeamAccess(data) })
       // Server without Team & access (or unreachable): today's menu. The
       // server still checks every request.
-      .catch(() => { if (!cancelled) setTeamAccess({ enforced: false, super_admin: false, permissions: ['whatsapp', 'documents', 'proforma', 'ask_ai', 'settings'] }) })
+      .catch(() => { if (!cancelled) setTeamAccess({ enforced: false, super_admin: false, permissions: ['whatsapp', 'documents', 'proforma', 'settings'] }) })
     return () => { cancelled = true }
   }, [session?.user?.id])
 
@@ -2120,7 +2117,6 @@ function App() {
     if (activeView === 'Contacts') return <ContactsView onNavigate={setActiveView} />
     if (activeView === 'Templates') return <TemplatesView />
     if (activeView === 'Knowledge Base') return <KnowledgeBaseView />
-    if (activeView === 'Ask AI') return <AskAiView />
     if (activeView === 'Document Intelligence') return null // kept mounted below
     if (activeView === 'Analytics') return <AnalyticsView onNavigate={setActiveView} />
     if (activeView === 'Settings') return <SettingsView userEmail={session?.user?.email} />

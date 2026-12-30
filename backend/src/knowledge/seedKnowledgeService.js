@@ -6,10 +6,7 @@
 // real grounding immediately, without the user uploading anything.
 //
 // SCOPE NOTE: the Knowledge Base grounds the CUSTOMER-FACING WhatsApp
-// auto-reply ONLY. The internal Ask AI assistant is fully decoupled —
-// its platform how-to guide and company profile live in code
-// (ai/builtInKnowledge.js) and never touch these tables, so nothing
-// staff-audience needs to be seeded into a customer-facing store.
+// auto-reply. Staff-only documents are kept out of customer retrieval.
 //
 // DESIGN: check-and-seed-if-empty, triggered lazily from the user's
 // first authenticated data loads (Knowledge Base view + Dashboard).//
@@ -33,11 +30,6 @@ const db = require('../database/db');
 
 const SEED_DOC_NAME = 'Sudarshan Pipes — Company Profile';
 const SEED_CATEGORY = 'Company Profile';
-
-// The former "How to Use This Platform" seed doc was REMOVED from the
-// Knowledge Base on purpose: it is staff-audience content, and Ask AI
-// (its consumer) now carries it as built-in knowledge in
-// ai/builtInKnowledge.js — completely separate from customer data.
 
 // Company-reported/marketing figures are kept with their framing so the
 // AI never presents them as independently audited facts.

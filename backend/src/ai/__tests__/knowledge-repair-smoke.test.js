@@ -1,5 +1,5 @@
 // =============================================================
-// Smoke test — KB repair ladder + Ask AI decoupling.
+// Smoke test — Knowledge Base repair ladder.
 //
 // Proves, WITHOUT real Supabase or a real AI call:
 //   1. downloadFromStorage converts supabase-js's Web Blob download
@@ -18,14 +18,10 @@
 //   5. addDocument sets status explicitly — docs it creates are
 //      visible to retrieval even if the DB column default is missing
 //      (the mock deliberately does NOT emulate a status default).
-//   6. Ask AI is DECOUPLED from all of this: ask() answers from
-//      built-in knowledge even while the user's KB is fully corrupted,
-//      and never triggers seeding or repairs itself.
-//   7. Empty-KB and no-matching-document states no longer produce
-//      Ask AI failures at all (Ask AI doesn't read the KB), but the
-//      KB list still works with zero documents.
+//   6. Empty-KB and no-matching-document states still return a valid
+//      Knowledge Base list.
 //
-// Run: node backend/src/ai/__tests__/ask-ai-repair-smoke.test.js
+// Run: node backend/src/ai/__tests__/knowledge-repair-smoke.test.js
 // =============================================================
 const assert = require('assert');
 
@@ -69,7 +65,7 @@ require.cache[supabaseJsPath] = {
 // ── In-memory Supabase DB mock injected at the client boundary ──
 // NOTE: no column-default emulation — a doc is only visible to
 // retrieval if the application code sets status itself.
-const state = { rows: { knowledge_documents: [], knowledge_chunks: [], ai_queries: [], app_settings: [] } };
+const state = { rows: { knowledge_documents: [], knowledge_chunks: [], app_settings: [] } };
 
 function table(name) {
     if (!state.rows[name]) state.rows[name] = [];
@@ -172,16 +168,7 @@ const uploadMiddleware = require('../../middleware/upload');
 const db = require('../../database/db');
 const seedService = require('../../knowledge/seedKnowledgeService');
 const knowledgeBase = require('../../ai/knowledgeBase');
-const queryService = require('../../ai/queryService');
 const knowledgeRoute = require('../../routes/knowledge');
-
-// Capture AI calls instead of hitting a real provider.
-const realAiService = require('../../ai/aiService');
-let aiCalls = [];
-realAiService._complete = async (messages, options) => {
-    aiCalls.push({ messages, options });
-    return 'Go to Campaigns and schedule for later [Platform Guide (built-in)].';
-};
 
 const CORRUPT_USER = 'cccccccc-1111-1111-1111-111111111111';
 const CHUNKLESS_USER = 'cccccccc-2222-2222-2222-222222222222';
@@ -262,15 +249,6 @@ async function test3_kbRouteRepairsCorruptDoc() {
     state.rows.knowledge_chunks.push({ document_id: 901, user_id: CORRUPT_USER, content: '[object Blob]', chunk_index: 0 });
     state.rows.app_settings.push({ key: 'KB_DEFAULT_SEEDED', value: 'true', user_id: CORRUPT_USER });
 
-    // Ask AI decoupling proof: BEFORE any KB repair runs, ask() already
-    // works for this user — built-in knowledge needs no KB repair.
-    aiCalls = [];
-    const preRepair = await queryService.ask(CORRUPT_USER, 'How do I schedule a campaign for later?');
-    assert.strictEqual(aiCalls.length, 1, 'Ask AI answers BEFORE the KB repair ladder runs');
-    assert.strictEqual(preRepair.stored, true, 'history stored');
-    assert.ok(preRepair.sources.some((s) => s.name === 'Platform Guide (built-in)'), 'grounded in built-in knowledge');
-    assert.ok(state.rows.knowledge_documents.some(d => d.id === 901), 'Ask AI did NOT touch the corrupt KB doc');
-
     // Now the KB route does the repair.
     const listHandler = findRoute(knowledgeRoute, 'get', '/');
     await listHandler(
@@ -301,7 +279,7 @@ async function test4_chunklessDocRepairedOnKbLoad() {
     );
 
     // Marker prevents the company profile; nothing else is injected
-    // (the old platform-doc backfill is gone — it lives in Ask AI now).
+    // (the old platform-doc backfill is gone).
     const docs = state.rows.knowledge_documents.filter(d => d.user_id === CHUNKLESS_USER);
     assert.strictEqual(docs.length, 1, 'no seed or platform doc injected (marker present)');
     assert.ok(docs.some(d => d.name === 'My Specs'), 'user own doc untouched');
@@ -319,27 +297,6 @@ async function test5_addDocumentSetsStatusExplicitly() {
     console.log('✅ Test 5 passed\n');
 }
 
-async function test6_askAiIndependentOfKbState() {
-    console.log('▶ Test 6: Ask AI answers from built-in knowledge regardless of KB state');
-    aiCalls = [];
-
-    // Empty KB → Ask AI still answers (it never reads the KB).
-    const empty = await queryService.ask(FRESH_USER, 'How do I schedule a campaign for later?');
-    assert.strictEqual(empty.stored, true, 'answered despite empty KB');
-    assert.ok(empty.sources.some(s => s.name === 'Platform Guide (built-in)'), 'built-in guide cited');
-
-    // Zero documents stay zero: Ask AI must not have seeded anything.
-    const kbCount = state.rows.knowledge_documents.filter(d => d.user_id === FRESH_USER).length;
-    assert.strictEqual(kbCount, 1, 'KB untouched by Ask AI (only the doc from test 5)');
-
-    // Second ask does no repair/seed work — steady state is zero extra
-    // DB reads for Ask AI beyond settings/history.
-    aiCalls = [];
-    await queryService.ask(FRESH_USER, 'How do I schedule a campaign for later?');
-    assert.strictEqual(aiCalls.length, 1, 'steady-state ask does one AI call');
-    console.log('✅ Test 6 passed\n');
-}
-
 async function main() {
     try {
         await test1_downloadConvertsBlobToBuffer();
@@ -347,8 +304,7 @@ async function main() {
         await test3_kbRouteRepairsCorruptDoc();
         await test4_chunklessDocRepairedOnKbLoad();
         await test5_addDocumentSetsStatusExplicitly();
-        await test6_askAiIndependentOfKbState();
-        console.log('🎉 ALL ASK-AI REPAIR SMOKE TESTS PASSED');
+        console.log('🎉 ALL KNOWLEDGE REPAIR SMOKE TESTS PASSED');
         process.exit(0);
     } catch (error) {
         console.error('❌ TEST FAILED:', error.message);

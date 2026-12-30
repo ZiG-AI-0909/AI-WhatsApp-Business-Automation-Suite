@@ -2,8 +2,8 @@
 // LIVE end-to-end verification against the DEPLOYED backend.
 //
 // Default: read-only checks only.
-//   LIVE=1  additionally runs checks that WRITE data (Ask AI queries,
-//           BOQ extraction, KB uploads). Every created row/document is
+//   LIVE=1  additionally runs checks that WRITE data (BOQ extraction,
+//           KB uploads). Every created row/document is
 //           cleaned up at the end, and the ephemeral test user is
 //           deleted either way.
 //
@@ -20,19 +20,13 @@
 //   1. Auth: real JWT from the live Supabase project
 //   2. Connectivity: whatsapp/status, analytics/dashboard,
 //      conversations?limit=5, knowledge — all HTTP 200, JSON body, timed
-//   3. Ask AI positive: built-in guides answer "manufacturing capacity"
-//      with a cited source (LIVE=1)
-//   4. Ask AI negative: unanswerable question fails honestly — either
-//      the canned zero-retrieval message (path A) or an AI-generated
-//      refusal with no fabricated specs (path B); the result records
-//      which path fired (LIVE=1)
-//   5. Document Intelligence: xlsx + generated pdf BOQ extraction
+//   3. Document Intelligence: xlsx + generated pdf BOQ extraction
 //      returns structured items with count > 0 (LIVE=1)
-//   6. KB integrity: no document content contains "[object Blob]"
+//   4. KB integrity: no document content contains "[object Blob]"
 //      (regression check for the Blob corruption bug)
-//   7. Pass/fail summary per check with full failure detail
-//   8. Cleanup: boq docs, KB docs (+ their Storage objects), ask history
-//      rows, ephemeral user — no side effects between runs
+//   5. Pass/fail summary per check with full failure detail
+//   6. Cleanup: BOQ docs, KB docs (+ their Storage objects), and the
+//      ephemeral user — no side effects between runs
 // =============================================================
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
@@ -53,7 +47,7 @@ const TEST_PASSWORD = 'Lv-verify-' + Math.random().toString(36).slice(2, 10) + '
 
 const results = [];
 const cleanup = {
-    askHistoryIds: [], boqIds: [], kbDocIds: [], storagePaths: [],
+    boqIds: [], kbDocIds: [], storagePaths: [],
     userId: null, admin: null, note: '',
 };
 
@@ -124,12 +118,12 @@ async function main() {
             `HTTP ${r.status}, json=${r.jsonOk}, ${r.ms}ms${ok ? '' : ' — body: ' + truncate(r.text, 300)}`);
     }
 
-    // ── 6. KB INTEGRITY (read-only; run before writes so it reflects
+    // ── 4. KB INTEGRITY (read-only; run before writes so it reflects
     //       the user's own KB state, which for a fresh user is the seed) ──
     try {
         const list = await apiGet('/api/knowledge', global.__TOKEN);
         if (list.status !== 200 || !list.jsonOk) {
-            record('6. KB INTEGRITY', false, `cannot list KB: HTTP ${list.status}, body: ${truncate(list.text, 200)}`);
+            record('4. KB INTEGRITY', false, `cannot list KB: HTTP ${list.status}, body: ${truncate(list.text, 200)}`);
         } else {
             const docs = list.body;
             const seeded = Array.isArray(docs) && docs.length > 0;
@@ -140,119 +134,26 @@ async function main() {
                 checked++;
                 if (String(one.body?.content || '').includes('[object Blob]')) corrupt++;
             }
-            record('6. KB INTEGRITY', seeded && corrupt === 0,
+            record('4. KB INTEGRITY', seeded && corrupt === 0,
                 `${checked} doc(s) inspected via GET /api/knowledge/:id, ${corrupt} containing "[object Blob]"` +
                 (seeded ? '' : ' — KB list was EMPTY, so the regression check proved nothing'));
         }
     } catch (err) {
-        record('6. KB INTEGRITY', false, `unexpected error: ${err.message}`);
+        record('4. KB INTEGRITY', false, `unexpected error: ${err.message}`);
     }
 
-    // ── 3–5. WRITE PATHS (LIVE=1 only) ───────────────────────────────────
+    // ── 3, 5. WRITE PATHS (LIVE=1 only) ──────────────────────────────────
     if (process.env.LIVE !== '1') {
-        console.log('\n⏭️  LIVE=1 not set — skipping checks 3, 4, 5 (they write data).');
+        console.log('\n⏭️  LIVE=1 not set — skipping checks 3 and 5 (they write data).');
     } else {
-        // Ask AI grounds in BUILT-IN knowledge (ai/builtInKnowledge.js) and
-        // no longer depends on the Knowledge Base seed — no seed wait is
-        // needed before the Ask AI checks.
-        console.log('   (Ask AI uses built-in knowledge — no KB seed wait)');
-
-        // ── 3. ASK AI — POSITIVE ────────────────────────────────────────
-        try {
-            const r = await apiPost('/api/ask-ai/ask', { question: 'How do I schedule a campaign for later?' }, global.__TOKEN);
-            const body = r.body || {};
-            const noMatch = typeof body.answer === 'string' && body.answer.startsWith("I couldn't find anything in my built-in guides");
-            const pass = r.status === 200 && !noMatch &&
-                typeof body.answer === 'string' && body.answer.length > 20 &&
-                Array.isArray(body.sources) && body.sources.length > 0;
-            if (pass && body.id) cleanup.askHistoryIds.push(body.id);
-            record('3. ASK AI POSITIVE', pass,
-                `HTTP ${r.status}, ${r.ms}ms, answer="${truncate(body.answer, 120)}", sources=${JSON.stringify((body.sources || []).map(s => s.name))}` +
-                (r.status !== 200 ? ' — body: ' + truncate(r.text, 300) : ''));
-        } catch (err) {
-            record('3. ASK AI POSITIVE', false, `unexpected error: ${err.message}`);
-        }
-
-        // ── 4. ASK AI — NEGATIVE ────────────────────────────────────────
-        // An unanswerable question may fail honestly via TWO DISTINCT code
-        // paths, and the result records WHICH one fired (they exercise
-        // different code):
-        //   PATH A — zero-retrieval short-circuit: no chunk scores > 0,
-        //     queryService.ask() returns the canned "no matching documents"
-        //     message and the AI is never called.
-        //   PATH B — AI-generated refusal: the probe shares generic
-        //     vocabulary with the KB (pipe, water, hdpe…), so retrieval
-        //     returns low-relevance chunks and the AI IS invoked — its
-        //     grounding rules must make it decline instead of inventing
-        //     specs. Accepted when the answer contains refusal language
-        //     and NO fabricated specifics (clause numbers, pressure
-        //     figures, the probe's temperature echoed back as fact).
-        try {
-            const r = await apiPost('/api/ask-ai/ask',
-                { question: 'What is the exact ISO 4427 clause number for PN10 HDPE pipe hydrostatic test pressure at 43 degrees Celsius with chlorinated water?' },
-                global.__TOKEN);
-            const body = r.body || {};
-            const answer = typeof body.answer === 'string' ? body.answer : '';
-            const sources = Array.isArray(body.sources) ? body.sources : [];
-            // Normalise typographic apostrophes — models answer with
-            // "don't" (U+2019), which is invisible in output but breaks
-            // ASCII phrase matching.
-            const lowered = answer.toLowerCase().replace(/[’‘]/g, "'");
-
-            const cannedMessage = answer.startsWith("I couldn't find anything in my built-in guides");
-
-            const refusalPhrases = [
-                "don't have", "do not have", "no information", "cannot find",
-                "can't find", "not covered", "not specified", "not mentioned",
-                "not contain", "no matching", "is empty", "unable to",
-                "not available",
-            ];
-            const hasRefusalLanguage = refusalPhrases.some(p => lowered.includes(p));
-
-            // Fabrication signals for THIS probe: a cited clause/section
-            // number, a numeric MPa/bar pressure figure, or the probe's
-            // temperature asserted as fact. Merely NAMING the missing
-            // standard ("the ISO 4427 standard … would help") is honest,
-            // so the bare token is deliberately not flagged.
-            const fabricationPatterns = [
-                // Requires a real digit after the keyword — a sentence-final
-                // period ("…the specific clause.") is not a clause number.
-                /\b(?:clause|section|annex)\s*#?\s*\d[\d.]*/i,
-                /\d+(\.\d+)?\s*(mpa|bar)\b/i,
-                // NOTE: no pattern for the probe's 43°C — restating the
-                // asked-for condition ("testing at 43°C needs the standard")
-                // is echoing the question, not fabricating a claim. Invented
-                // PRESSURE values and clause numbers are the real signals,
-                // and both are covered above.
-            ];
-            const fabricated = fabricationPatterns.filter(re => re.test(answer));
-
-            let path = null;
-            if (cannedMessage && sources.length === 0) {
-                path = 'A: zero-retrieval short-circuit (canned message, AI not invoked)';
-            } else if (answer && hasRefusalLanguage && fabricated.length === 0) {
-                path = 'B: AI-generated refusal (low-relevance chunks retrieved, no fabricated specs)';
-            }
-            const pass = r.status === 200 && path !== null;
-            if (pass && body.id) cleanup.askHistoryIds.push(body.id);
-            record('4. ASK AI NEGATIVE', pass,
-                `HTTP ${r.status}, ${r.ms}ms, path=${path || 'NONE — NOT AN HONEST FAILURE'}, ` +
-                `refusalLanguage=${hasRefusalLanguage}, fabricatedSignals=${fabricated.length}, ` +
-                `sources=${sources.length}, answer="${truncate(answer, 140)}"` +
-                (!path && fabricated.length ? ` — matched fabrication pattern(s): ${fabricated.map(String).join(', ')}` : '') +
-                (r.status !== 200 ? ' — body: ' + truncate(r.text, 300) : ''));
-        } catch (err) {
-            record('4. ASK AI NEGATIVE', false, `unexpected error: ${err.message}`);
-        }
-
-        // ── 5. DOCUMENT INTELLIGENCE: xlsx + pdf ────────────────────────
+        // ── 3. DOCUMENT INTELLIGENCE: xlsx + pdf ────────────────────────
         const xlsxBuffer = await buildBoqXlsx();
         const pdfBuffer = buildBoqPdf();
         for (const [filename, buffer, mime] of [
             ['live-verify-boq.xlsx', xlsxBuffer, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
             ['live-verify-boq.pdf', pdfBuffer, 'application/pdf'],
         ]) {
-            const label = `5. DOC INTELLIGENCE (${filename})`;
+            const label = `3. DOC INTELLIGENCE (${filename})`;
             try {
                 const r = await apiPostFile('/api/boq/process', filename, buffer, mime, global.__TOKEN);
                 const body = r.body || {};
@@ -278,11 +179,11 @@ async function main() {
             const ok = r.status === 201 && !body.error && typeof body.content === 'string' &&
                 body.content.includes('verified by live-full-verify.js') && !body.content.includes('[object Blob]');
             if (ok && body.id) { cleanup.kbDocIds.push(body.id); if (body.file_path) cleanup.storagePaths.push(body.file_path); }
-            record('6b. KB UPLOAD (Blob regression e2e)', ok,
+            record('5. KB UPLOAD (Blob regression e2e)', ok,
                 `HTTP ${r.status}, ${r.ms}ms, content="${truncate(body.content, 80)}"` +
                 (ok ? '' : ' — body: ' + truncate(r.text, 300)));
         } catch (err) {
-            record('6b. KB UPLOAD (Blob regression e2e)', false, `unexpected error: ${err.message}`);
+            record('5. KB UPLOAD (Blob regression e2e)', false, `unexpected error: ${err.message}`);
         }
     }
 }
@@ -321,9 +222,8 @@ async function apiPostFile(path, filename, buffer, mime, token) {
     return api(path, token, { method: 'POST', body: form }, { retries: 0 });
 }
 
-// The seeded profile is written on the first GET /api/knowledge (already
-// done in check 2), but Ask AI's pre-flight repair runs async relative to
-// the very first insert — wait briefly until the doc is retrievable.
+// The seeded profile is written on the first GET /api/knowledge; wait
+// briefly until the doc is retrievable before checking it.
 async function waitForSeed(token) {
     for (let waited = 0; waited < 15000; waited += 1000) {
         const r = await apiGet('/api/knowledge', token);
@@ -390,9 +290,6 @@ async function runCleanup() {
     };
 
     if (token) {
-        for (const id of cleanup.askHistoryIds) {
-            await tryStep(`delete ask history #${id}`, () => api(`/api/ask-ai/history/${id}`, token, { method: 'DELETE' }));
-        }
         for (const id of cleanup.boqIds) {
             await tryStep(`delete boq doc #${id}`, () => api(`/api/boq/${id}`, token, { method: 'DELETE' }));
         }
@@ -415,7 +312,7 @@ async function runCleanup() {
     // table by user_id — otherwise each run orphans rows in prod tables.
     if (admin && cleanup.userId) {
         const uid = cleanup.userId;
-        for (const table of ['knowledge_chunks', 'knowledge_documents', 'ai_queries', 'boq_documents', 'app_settings']) {
+        for (const table of ['knowledge_chunks', 'knowledge_documents', 'boq_documents', 'app_settings']) {
             await tryStep(`sweep ${table} rows for test user`, async () => {
                 const { error } = await admin.from(table).delete().eq('user_id', uid);
                 if (error) throw error;

@@ -4,7 +4,7 @@
 // for affected users so they get re-seeded).
 const db = require('../src/database/db');
 const seedService = require('../src/knowledge/seedKnowledgeService');
-const { retrieveBuiltInSources } = require('../src/ai/builtInKnowledge');
+const knowledgeBase = require('../src/ai/knowledgeBase');
 
 const LIVE = process.env.LIVE === '1';
 
@@ -70,9 +70,9 @@ function preview(s, n = 80) {
         if (!active.length) { console.log(`user ${String(userId).slice(0, 8)}…: no active docs`); continue; }
         const words = String(active[0].name + ' ' + (active[0].content || '')).toLowerCase().replace(/[^\w\s]/g, ' ').split(/\s+/).filter(w => w.length > 3);
         const probe = words[0] || active[0].name;
-        const sources = retrieveBuiltInSources(probe, 5);
-        console.log(`user ${String(userId).slice(0, 8)}… probe="${probe}" → ${sources.length} source(s)`);
-        for (const s of sources.slice(0, 2)) console.log(`   [${s.docName}] score=${s.score} ${preview(s.content, 70)}`);
+        const context = await knowledgeBase.getRelevantContext(probe, 5, userId);
+        console.log(`user ${String(userId).slice(0, 8)}… probe="${probe}" → ${context ? 'retrieved context' : 'no matching context'}`);
+        if (context) console.log(`   ${preview(context, 140)}`);
     }
 
     console.log(LIVE ? '\n✅ LIVE VERIFICATION COMPLETE' : '\n✅ READ-ONLY INSPECTION COMPLETE');

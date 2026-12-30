@@ -5,7 +5,7 @@
 do $$ begin
   if to_regclass('public.team_members') is not null then
     execute 'alter table public.team_members drop constraint if exists team_members_permissions_check';
-    execute 'alter table public.team_members add constraint team_members_permissions_check check (permissions <@ array[''whatsapp'', ''documents'', ''proforma'', ''ask_ai'', ''stock'', ''orders'', ''vendor_kyc'', ''technicians'', ''storage'', ''settings'']::text[])';
+    execute 'alter table public.team_members add constraint team_members_permissions_check check (permissions <@ array[''whatsapp'', ''documents'', ''proforma'', ''stock'', ''orders'', ''vendor_kyc'', ''technicians'', ''storage'', ''settings'']::text[])';
   end if;
 end $$;
 

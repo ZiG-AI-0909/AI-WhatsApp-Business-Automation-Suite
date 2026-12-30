@@ -51,7 +51,6 @@ export const PAGE_SETTINGS = {
   Contacts: ['country'],
   Inbox: ['ai'],
   'Knowledge Base': ['ai'],
-  'Ask AI': ['ai'],
 }
 
 export default function PageSettings({ view }) {

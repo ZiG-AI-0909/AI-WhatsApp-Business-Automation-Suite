@@ -58,7 +58,7 @@ const _aiExtract = rateLimit({
     ...json429('Image extraction limit reached. Try again in a few minutes.'),
 });
 
-// Text AI queries (Ask AI, copilot briefs) — one paid AI call per request;
+// Copilot briefs — one paid AI call per request;
 // tighter than mutations but looser than image extraction.
 function aiQueryLimiter(req, res, next) { return _aiQuery(req, res, next); }
 const _aiQuery = rateLimit({

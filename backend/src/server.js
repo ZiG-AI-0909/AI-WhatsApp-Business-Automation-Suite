@@ -163,14 +163,13 @@ app.use('/api/analytics', requireAuth, requireModule('whatsapp'), require('./rou
 app.use('/api/settings', requireAuth, allowSettingsRead, require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/settings'));
 app.use('/api/schedules', requireAuth, requireModule('whatsapp'), require('./middleware/rateLimiterMiddleware').mutationLimiter, require('./routes/schedules'));
 app.use('/api/image-extractor', requireAuth, requireModule('documents'), require('./middleware/rateLimiterMiddleware').aiExtractLimiter, require('./routes/imageExtractor'));
-app.use('/api/ask-ai', requireAuth, requireModule('ask_ai'), require('./middleware/rateLimiterMiddleware').aiQueryLimiter, require('./routes/askAi'));
 // Quotations: /api/boq/:id/quotation and /api/quotations/*. Registered before
 // the BOQ router so POST /api/boq/:id/quotation is not taken by boq's '/:id'.
 // Mounted on /api itself, so its area check only covers its own paths.
 app.use('/api', requireAuth, onlyFor(/^\/(quotations(\/|$)|boq\/[^/]+\/quotation$)/, requireModule('documents')), require('./routes/quotations'));
 app.use('/api/boq', requireAuth, requireModule('documents'), require('./routes/boq').router);
-// Copilot briefs appear in the Inbox and Contacts as well as in Ask AI.
-app.use('/api/copilot', requireAuth, requireModule('ask_ai', 'whatsapp'), require('./middleware/rateLimiterMiddleware').aiQueryLimiter, require('./routes/copilot'));
+// Copilot briefs are used from the Inbox and Contacts.
+app.use('/api/copilot', requireAuth, requireModule('whatsapp'), require('./middleware/rateLimiterMiddleware').aiQueryLimiter, require('./routes/copilot'));
 // Proforma Invoice Maker: any signed-in user; no mutation limiter (like
 // quotations) because the form previews on every edit (see routes/proforma.js).
 app.use('/api/proforma', requireAuth, requireModule('proforma'), require('./routes/proforma'));

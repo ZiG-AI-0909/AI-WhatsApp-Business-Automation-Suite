@@ -83,7 +83,7 @@ function buildApp() {
     app.use('/api/contacts', requireAuth, requireModule('whatsapp'), echo());
     app.use('/api/settings', requireAuth, allowSettingsRead, echo());
     app.use('/api/proforma', requireAuth, requireModule('proforma'), echo());
-    app.use('/api/copilot', requireAuth, requireModule('ask_ai', 'whatsapp'), echo());
+    app.use('/api/copilot', requireAuth, requireModule('whatsapp'), echo());
     app.use('/api', requireAuth, onlyFor(/^\/(quotations(\/|$)|boq\/[^/]+\/quotation$)/, requireModule('documents')), (() => {
         const router = express.Router();
         router.all(['/quotations', '/quotations/*', '/boq/:id/quotation'], (req, res) => res.json({ owner: req.user.id }));

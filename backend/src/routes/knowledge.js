@@ -25,8 +25,7 @@ function validIds(ids) {
 // The once-per-user repair ladder (fix/delete corrupt or chunk-less
 // docs — the "[object Blob]" regression) also runs here: the Knowledge
 // Base feeds the customer WhatsApp auto-reply, so repairs belong on its
-// own routes. Ask AI no longer triggers any of this — it is decoupled
-// from the Knowledge Base entirely.
+// own routes.
 router.get('/', async (req, res) => {
     try {
         await seedKnowledgeService.repairUnusableDocuments(req.user.id);
@@ -97,7 +96,7 @@ router.post('/upload', uploadKnowledge.single('file'), async (req, res) => {
         // supabase-js .download() resolves to a Web Blob whose toString() is
         // Object.prototype.toString → the literal string "[object Blob]" was
         // stored as the document content. The doc looked fine in the KB list
-        // yet could never match a single query in Ask AI / auto-replies.
+        // yet could never match a customer retrieval query.
         const ext = path.extname(req.file.originalname || '').toLowerCase();
         let content;
         try {
