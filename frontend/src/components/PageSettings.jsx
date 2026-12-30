@@ -9,7 +9,7 @@ import Icon from './Icon.jsx'
 // the main Settings page (PUT /api/settings), so both always agree.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const BREVO_STEPS = <p className="muted-copy">Free through Brevo (300 emails a day): <a href="https://onboarding.brevo.com/account/register" target="_blank" rel="noreferrer">create a free account ↗</a>, <a href="https://app.brevo.com/senders/list" target="_blank" rel="noreferrer">verify your sender email ↗</a>, then <a href="https://app.brevo.com/settings/keys/api" target="_blank" rel="noreferrer">create an API key ↗</a> and paste it below.</p>
+const BREVO_STEPS = <p className="muted-copy">Free through Brevo (300 emails a day): <a href="https://onboarding.brevo.com/account/register" target="_blank" rel="noreferrer">create a free account ↗</a>, <a href="https://app.brevo.com/senders/list" target="_blank" rel="noreferrer">verify your sender email ↗</a>, <a href="https://app.brevo.com/settings/keys/api" target="_blank" rel="noreferrer">create an API key ↗</a> (<code>xkeysib-...</code>; if Restricted, enable <strong>Transactional email → All</strong> &amp; <strong>Account → Read</strong>), and in <a href="https://app.brevo.com/security/authorised_ips" target="_blank" rel="noreferrer">Security → Authorized IPs ↗</a> click <strong>Deactivate for API keys</strong>.</p>
 
 const GROUPS = {
   email: {

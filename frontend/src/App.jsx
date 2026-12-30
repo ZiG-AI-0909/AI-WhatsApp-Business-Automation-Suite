@@ -1623,11 +1623,13 @@ function SettingsView({ userEmail }) {
       </section>
       <section className="panel settings-panel">
         <div className="panel-header"><h2>Email — free sending</h2><span className={`campaign-status ${settings.emailSending?.ready ? 'running' : 'stopped'}`}>{settings.emailSending?.ready ? (settings.emailSending?.provider === 'brevo' ? 'Connected (Brevo)' : 'Connected') : 'Not set up'}</span></div>
-        <p className="muted-copy">Bulk email is sent free through Brevo (300 emails a day). Set up once:</p>
+        <p className="muted-copy">Bulk email is sent free through Brevo (up to <strong>300 emails per day</strong>; larger lists continue automatically the next day). Set up once:</p>
         <ol className="muted-copy">
           <li><a href="https://onboarding.brevo.com/account/register" target="_blank" rel="noreferrer">Create a free Brevo account ↗</a></li>
           <li><a href="https://app.brevo.com/senders/list" target="_blank" rel="noreferrer">Add your sender email in Brevo ↗</a> and click the confirmation link Brevo emails you.</li>
-          <li><a href="https://app.brevo.com/settings/keys/api" target="_blank" rel="noreferrer">Create an API key ↗</a> and paste it below.</li>
+          <li><a href="https://app.brevo.com/settings/keys/api" target="_blank" rel="noreferrer">Create an API key ↗</a> (starts with <code>xkeysib-</code>, under the <strong>API Keys</strong> tab — not SMTP). If using Restricted access, enable <strong>Transactional email → All</strong> and <strong>Account → Read</strong>.</li>
+          <li>In <a href="https://app.brevo.com/security/authorised_ips" target="_blank" rel="noreferrer">Brevo Security → Authorized IPs ↗</a>, click <strong>Deactivate for API keys</strong> so the server isn't blocked.</li>
+          <li>Paste your API key and verified sender email below, then click <strong>Test email account</strong>.</li>
         </ol>
         <div className="settings-grid">
           <label className="form-label">Brevo API key<div className="input-with-action"><input type={showSmtpPass ? 'text' : 'password'} value={form.brevoApiKey} onChange={update('brevoApiKey')} placeholder={settings.emailSending?.brevo?.keySet ? 'Leave blank to keep the current key' : 'xkeysib-...'} autoComplete="new-password" /><button type="button" className="secondary-btn" onClick={() => setShowSmtpPass(!showSmtpPass)}>{showSmtpPass ? 'Hide' : 'Show'}</button></div><small>Saved securely (encrypted).</small></label>

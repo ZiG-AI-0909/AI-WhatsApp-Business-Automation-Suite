@@ -196,7 +196,11 @@ function classifyBrevoError(error) {
     let message = 'The email could not be sent. Please try again later.';
     let fatal = false;
     let permanent = false;
-    if (status === 401 || /key not found|unauthori[sz]ed|invalid api/i.test(raw)) {
+    console.error('[brevo] API error:', status, raw.trim());
+    if (/ip\s*address|unrecogni[sz]ed\s*ip|authorized\s*ip/i.test(raw)) {
+        message = "Brevo blocked this server's IP address. In Brevo go to Security â†’ Authorized IPs and turn off IP restriction.";
+        fatal = true;
+    } else if (status === 401 || /key not found|unauthori[sz]ed|invalid api/i.test(raw)) {
         message = 'Brevo did not accept your API key. Copy it again from Brevo → SMTP & API → API Keys.';
         fatal = true;
     } else if (/sender/i.test(raw) && /valid|verif|not.*(allowed|authori)/i.test(raw)) {

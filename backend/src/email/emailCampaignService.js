@@ -20,7 +20,7 @@ const UNSUBSCRIBES = 'email_unsubscribes';
 
 const MAX_RECIPIENTS = 10000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_SETTINGS = { delaySeconds: 5, dailyLimit: 400 };
+const DEFAULT_SETTINGS = { delaySeconds: 5, dailyLimit: 300 };
 const MAX_CONSECUTIVE_FAILURES = 5;
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z]{2,}$/i;
 
