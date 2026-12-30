@@ -1627,7 +1627,7 @@ function SettingsView({ userEmail }) {
         <ol className="muted-copy">
           <li><a href="https://onboarding.brevo.com/account/register" target="_blank" rel="noreferrer">Create a free Brevo account ↗</a></li>
           <li><a href="https://app.brevo.com/senders/list" target="_blank" rel="noreferrer">Add your sender email in Brevo ↗</a> and click the confirmation link Brevo emails you.</li>
-          <li><a href="https://app.brevo.com/settings/keys/api" target="_blank" rel="noreferrer">Create an API key ↗</a> (starts with <code>xkeysib-</code>, under the <strong>API Keys</strong> tab — not SMTP). If using Restricted access, enable <strong>Transactional email → All</strong> and <strong>Account → Read</strong>.</li>
+          <li><a href="https://app.brevo.com/settings/keys/api" target="_blank" rel="noreferrer">Create an API key ↗</a> (starts with <code>xkeysib-</code>, under the <strong>API Keys</strong> tab — not SMTP). After clicking Generate, select <strong>Full</strong> access under <strong>Access</strong>.</li>
           <li>In <a href="https://app.brevo.com/security/authorised_ips" target="_blank" rel="noreferrer">Brevo Security → Authorized IPs ↗</a>, click <strong>Deactivate for API keys</strong> so the server isn't blocked.</li>
           <li>Paste your API key and verified sender email below, then click <strong>Test email account</strong>.</li>
         </ol>
