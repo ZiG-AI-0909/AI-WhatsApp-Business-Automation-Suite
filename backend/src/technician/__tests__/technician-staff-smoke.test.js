@@ -11,6 +11,7 @@ process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'a'.repeat(64);
 process.env.TECHNICIAN_SUBMIT_LIMIT_PER_HOUR = '100';
 process.env.TECHNICIAN_STAFF_SUBMIT_LIMIT_PER_HOUR = '100';
 process.env.TECHNICIAN_STAFF_VERIFY_LIMIT_PER_15MIN = '100';
+process.env.SUPER_ADMIN_EMAILS = 'team-owner@example.test';
 
 const assert = require('node:assert/strict');
 const express = require('express');
@@ -38,6 +39,13 @@ const fake = createFakeSupabase({
     },
 });
 const store = fake.store;
+store.team_settings = [{ id: 1, company_owner_id: REVIEWER }];
+store.team_members = [{
+    user_id: REVIEWER,
+    is_super_admin: false,
+    permissions: ['technicians'],
+    personal_workspace: false,
+}];
 store.technician_staff = [];
 store.technician_partner_registrations = [];
 const supabase = installFakeSupabase(fake);

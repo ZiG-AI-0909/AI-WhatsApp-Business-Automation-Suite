@@ -9,6 +9,7 @@ process.env.SUPABASE_SECRET_KEY = 'test-secret-key';
 process.env.AUTH_DISABLED = '';
 process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'a'.repeat(64);
 process.env.TECHNICIAN_SUBMIT_LIMIT_PER_HOUR = '50';
+process.env.SUPER_ADMIN_EMAILS = 'team-owner@example.test';
 
 const assert = require('node:assert/strict');
 const express = require('express');
@@ -25,6 +26,13 @@ const fake = createFakeSupabase({
     },
 });
 const store = fake.store;
+store.team_settings = [{ id: 1, company_owner_id: STAFF }];
+store.team_members = [{
+    user_id: STAFF,
+    is_super_admin: false,
+    permissions: ['technicians'],
+    personal_workspace: false,
+}];
 const supabase = installFakeSupabase(fake);
 
 const objects = new Map();
@@ -274,7 +282,7 @@ async function main() {
             const list = await call('GET', '/technicians?q=coimbatore&status=pending', { token: 'token-staff' });
             assert.equal(list.status, 200);
             assert.equal(list.data.registrations.length, 4, 'every Coimbatore registration so far');
-            assert.deepEqual(Object.keys(list.data.registrations[0]).sort(), ['district', 'full_name', 'id', 'mobile', 'place', 'reference', 'registration_source', 'shop_maps_url', 'shop_name', 'staff_code', 'staff_name', 'state', 'status', 'submitted_at']);
+            assert.deepEqual(Object.keys(list.data.registrations[0]).sort(), ['district', 'full_name', 'has_aadhaar_document', 'id', 'mobile', 'place', 'reference', 'registration_source', 'shop_maps_url', 'shop_name', 'staff_code', 'staff_name', 'state', 'status', 'submitted_at']);
             assert.equal((await call('GET', '/technicians?q=nobody', { token: 'token-staff' })).data.registrations.length, 0);
         });
 

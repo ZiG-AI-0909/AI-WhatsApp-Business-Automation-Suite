@@ -9,6 +9,7 @@ process.env.SUPABASE_SECRET_KEY = 'test-secret-key';
 process.env.AUTH_DISABLED = '';
 process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'b'.repeat(64);
 process.env.STORAGE_CRON_SECRET = 'cron-secret-0123456789';
+process.env.SUPER_ADMIN_EMAILS = 'team-owner@example.test';
 delete process.env.RESEND_API_KEY;
 delete process.env.RESEND_FROM_EMAIL;
 
@@ -107,6 +108,11 @@ const fake = createFakeSupabase({
 });
 const store = fake.store;
 Object.assign(store, {
+    team_settings: [{ id: 1, company_owner_id: STAFF }],
+    team_members: [
+        { user_id: STAFF, is_super_admin: false, permissions: ['storage'], personal_workspace: false },
+        { user_id: STAFF2, is_super_admin: false, permissions: ['storage'], personal_workspace: false },
+    ],
     storage_settings: [{ id: 1, capacity_bytes: null, db_capacity_bytes: null, warn_early_pct: 70, warn_high_pct: 85, warn_critical_pct: 95, reminder_hours: 24, notify_all_staff: true, extra_recipient_emails: [], updated_at: new Date().toISOString(), updated_by: null }],
     storage_alert_state: [{ id: 1, level: 0, last_notified_at: null, last_percent: null }],
     storage_usage_snapshots: [], storage_notifications: [], storage_archives: [], storage_archive_files: [], storage_deleted_files: [],

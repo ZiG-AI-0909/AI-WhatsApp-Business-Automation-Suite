@@ -14,6 +14,7 @@ process.env.SUPABASE_SECRET_KEY = 'test-secret-key';
 process.env.AUTH_DISABLED = '';
 process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'a'.repeat(64);
 process.env.KYC_SUBMIT_LIMIT_PER_HOUR = '6';
+process.env.SUPER_ADMIN_EMAILS = 'team-owner@example.test';
 
 const assert = require('node:assert/strict');
 const express = require('express');
@@ -34,7 +35,20 @@ const fake = createFakeSupabase({
     },
 });
 const store = fake.store;
+store.team_settings = [{ id: 1, company_owner_id: STAFF }];
+store.team_members = [{
+    user_id: STAFF,
+    is_super_admin: false,
+    permissions: ['vendor_kyc'],
+    personal_workspace: false,
+}];
 const supabase = installFakeSupabase(fake);
+let legacyAccessMode = false;
+const teamAccess = require('../../security/teamAccess');
+const loadTeamAccess = teamAccess.loadAccess;
+teamAccess.loadAccess = async (...args) => (legacyAccessMode
+    ? { enforced: false, superAdmin: false, envSuperAdmin: false, permissions: [], companyOwnerId: null, personalWorkspace: false }
+    : loadTeamAccess(...args));
 
 // ── Fake Storage ──────────────────────────────────────────────
 const objects = new Map();
@@ -436,7 +450,8 @@ async function main() {
             assert.equal(col('Final Decision'), 'Approved');
         });
 
-        await check('migration not run → clear 503 for staff, /access says setupRequired', async () => {
+        await check('legacy KYC staff migration failure is clear when Team & Access is disabled', async () => {
+            legacyAccessMode = true;
             clearStaffCache();
             const original = supabase.rpc;
             supabase.rpc = async (name, params) => (name === 'is_kyc_staff' ? { data: null, error: { code: 'PGRST202', message: 'missing' } } : original(name, params));
@@ -447,6 +462,7 @@ async function main() {
             assert.match(list.data.error, /supabase-vendor-kyc-migration\.sql/);
             supabase.rpc = original;
             clearStaffCache();
+            legacyAccessMode = false;
         });
     } finally {
         server.close();

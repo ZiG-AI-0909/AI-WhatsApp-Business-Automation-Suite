@@ -13,6 +13,7 @@ process.env.TECHNICIAN_SUBMIT_LIMIT_PER_HOUR = '100';
 process.env.TECHNICIAN_STAFF_SUBMIT_LIMIT_PER_HOUR = '100';
 process.env.TECHNICIAN_STAFF_VERIFY_LIMIT_PER_15MIN = '200';
 process.env.STAFF_LOGIN_LIMIT_PER_15MIN = '200';
+process.env.SUPER_ADMIN_EMAILS = 'team-owner@example.test';
 
 const assert = require('node:assert/strict');
 const express = require('express');
@@ -29,6 +30,13 @@ const fake = createFakeSupabase({
     },
 });
 const store = fake.store;
+store.team_settings = [{ id: 1, company_owner_id: REVIEWER }];
+store.team_members = [{
+    user_id: REVIEWER,
+    is_super_admin: false,
+    permissions: ['technicians'],
+    personal_workspace: false,
+}];
 const supabase = installFakeSupabase(fake);
 supabase.storage = { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }), createSignedUrls: async () => ({ data: [], error: null }) }) };
 

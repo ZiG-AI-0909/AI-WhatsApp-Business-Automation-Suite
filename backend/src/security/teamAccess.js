@@ -119,6 +119,7 @@ async function loadAccess(authUserId, email) {
  * workspace by default, or the account's own workspace when isolated.
  */
 function dataOwnerFor(access, authUserId) {
+    if (access?.customer) return authUserId;
     if (access?.personalWorkspace) return authUserId;
     if (!access?.enforced || !access.companyOwnerId) return authUserId;
     return access.superAdmin || access.permissions.length ? access.companyOwnerId : authUserId;

@@ -58,6 +58,17 @@ const fake = createFakeSupabase({
 });
 const store = fake.store;
 const supabase = installFakeSupabase(fake);
+// This suite covers the legacy shared-workspace resolver. Team Access
+// behavior is exercised independently by team-access-smoke.test.js.
+const teamAccess = require('../teamAccess');
+teamAccess.loadAccess = async () => ({
+    enforced: false,
+    superAdmin: false,
+    envSuperAdmin: false,
+    permissions: [],
+    companyOwnerId: null,
+    personalWorkspace: false,
+});
 const auth = require('../../middleware/auth');
 const fakeGetClaims = async (token) => (TOKENS[token]
     ? { data: { claims: { sub: TOKENS[token], email: EMAILS[TOKENS[token]], role: 'authenticated' } }, error: null }
