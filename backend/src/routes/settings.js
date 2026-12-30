@@ -152,6 +152,12 @@ router.get('/', async (req, res) => {
 // Writing settings (AI/email keys, company profile) is owner-only.
 router.put('/', requireDataOwnerSelf, async (req, res) => {
     try {
+        if (req.body?.brevoApiKey === null || req.body?.clearBrevoKey === true) {
+            if (db.isAvailable()) {
+                await db.del('app_settings', 'user_id = ? AND key = ?', [req.user.id, 'BREVO_API_KEY']);
+            }
+        }
+
         const provided = Object.entries(fieldKeys)
             .map(([key, field]) => [key, req.body?.[field]])
             .filter(([, value]) => typeof value === 'string' && value.trim());

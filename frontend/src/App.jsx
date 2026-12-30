@@ -1565,15 +1565,14 @@ function AnalyticsView({ onNavigate }) {
 
 // Prefill the SMTP part of the Settings form (the password is never sent back).
 const smtpFormFrom = (settings) => ({
+  emailProvider: 'brevo',
   smtpUser: settings.emailSending?.smtp?.user || '',
   smtpFromName: settings.emailSending?.smtp?.fromName || '',
-  smtpHost: settings.emailSending?.smtp?.host || '',
-  smtpPort: settings.emailSending?.smtp?.port ? String(settings.emailSending.smtp.port) : '',
 })
 
 function SettingsView({ userEmail }) {
   const [settings, setSettings] = useState(null)
-  const [form, setForm] = useState({ aiApiKey: '', aiBaseURL: '', aiModel: '', businessName: '', businessTagline: '', companyAddress: '', companyState: '', companyGstin: '', companyPhone: '', companyEmail: '', companyLogo: '', companyBankDetails: '', resendApiKey: '', resendFromEmail: '', resendFromName: '', defaultCountryCode: '91', smtpUser: '', smtpPass: '', smtpFromName: '', smtpHost: '', smtpPort: '', brevoApiKey: '' })
+  const [form, setForm] = useState({ aiApiKey: '', aiBaseURL: '', aiModel: '', businessName: '', businessTagline: '', companyAddress: '', companyState: '', companyGstin: '', companyPhone: '', companyEmail: '', companyLogo: '', companyBankDetails: '', resendApiKey: '', resendFromEmail: '', resendFromName: '', defaultCountryCode: '91', emailProvider: 'brevo', smtpUser: '', smtpFromName: '', brevoApiKey: '' })
   const [showKey, setShowKey] = useState(false)
   const [showResendKey, setShowResendKey] = useState(false)
   const [showSmtpPass, setShowSmtpPass] = useState(false)
@@ -1585,17 +1584,17 @@ function SettingsView({ userEmail }) {
   const [testing, setTesting] = useState(false)
   useEffect(() => { apiFetch('/settings').then(setSettings).catch((error) => setNotice({ type: 'error', text: friendlyErrorMessage(error) })) }, [])
   useEffect(() => { if (settings) setForm((current) => ({ ...current, aiBaseURL: settings.ai.baseURL, aiModel: settings.ai.model, businessName: settings.business.name, businessTagline: settings.business.tagline, companyAddress: settings.business.address || '', companyState: settings.business.state || '', companyGstin: settings.business.gstin || '', companyPhone: settings.business.phone || '', companyEmail: settings.business.email || '', companyLogo: settings.business.logo || '', companyBankDetails: settings.business.bankDetails || '', defaultCountryCode: settings.defaultCountryCode || '91', resendFromEmail: settings.email?.fromEmail || '', resendFromName: settings.email?.fromName || '', ...smtpFormFrom(settings) })) }, [settings])
-  const save = async (event) => { event.preventDefault(); setBusy(true); const payload = Object.fromEntries(Object.entries(form).filter(([, value]) => value.trim())); try { const updated = await apiFetch('/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); setSettings(updated); setForm((current) => ({ ...current, aiApiKey: '', resendApiKey: '', aiBaseURL: updated.ai.baseURL, aiModel: updated.ai.model, businessName: updated.business.name, businessTagline: updated.business.tagline, companyAddress: updated.business.address || '', companyState: updated.business.state || '', companyGstin: updated.business.gstin || '', companyPhone: updated.business.phone || '', companyEmail: updated.business.email || '', companyLogo: updated.business.logo || '', companyBankDetails: updated.business.bankDetails || '', defaultCountryCode: updated.defaultCountryCode || current.defaultCountryCode, resendFromEmail: updated.email?.fromEmail || '', resendFromName: updated.email?.fromName || '', ...smtpFormFrom(updated), smtpPass: '', brevoApiKey: '' })); setShowKey(false); setShowResendKey(false); setShowSmtpPass(false); setNotice({ type: 'success', text: 'Settings saved.' }) } catch (error) { setNotice({ type: 'error', text: friendlyErrorMessage(error) }) } finally { setBusy(false) } }
+  const save = async (event) => { event.preventDefault(); setBusy(true); const payload = Object.fromEntries(Object.entries(form).filter(([, value]) => value.trim())); try { const updated = await apiFetch('/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); setSettings(updated); setForm((current) => ({ ...current, aiApiKey: '', resendApiKey: '', aiBaseURL: updated.ai.baseURL, aiModel: updated.ai.model, businessName: updated.business.name, businessTagline: updated.business.tagline, companyAddress: updated.business.address || '', companyState: updated.business.state || '', companyGstin: updated.business.gstin || '', companyPhone: updated.business.phone || '', companyEmail: updated.business.email || '', companyLogo: updated.business.logo || '', companyBankDetails: updated.business.bankDetails || '', defaultCountryCode: updated.defaultCountryCode || current.defaultCountryCode, resendFromEmail: updated.email?.fromEmail || '', resendFromName: updated.email?.fromName || '', ...smtpFormFrom(updated), brevoApiKey: '' })); setShowKey(false); setShowResendKey(false); setShowSmtpPass(false); setNotice({ type: 'success', text: 'Settings saved.' }) } catch (error) { setNotice({ type: 'error', text: friendlyErrorMessage(error) }) } finally { setBusy(false) } }
   const testSmtp = async () => {
     setSmtpTesting(true); setSmtpNotice({ type: '', text: '' })
     try {
       // Save the email fields first, so "Test" works without scrolling to Save.
-      const emailFields = Object.fromEntries(['brevoApiKey', 'smtpUser', 'smtpPass', 'smtpFromName', 'smtpHost', 'smtpPort']
+      const emailFields = Object.fromEntries(['emailProvider', 'brevoApiKey', 'smtpUser', 'smtpFromName']
         .map((key) => [key, String(form[key] || '').trim()]).filter(([, value]) => value))
       if (Object.keys(emailFields).length) {
         const updated = await apiFetch('/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(emailFields) })
         setSettings(updated)
-        setForm((current) => ({ ...current, smtpPass: '', brevoApiKey: '' }))
+        setForm((current) => ({ ...current, brevoApiKey: '' }))
         setShowSmtpPass(false)
       }
       const result = await apiFetch('/settings/email/smtp-test', { method: 'POST' })
@@ -1635,14 +1634,6 @@ function SettingsView({ userEmail }) {
           <label className="form-label">Sender email<input type="email" value={form.smtpUser} onChange={update('smtpUser')} placeholder="you@yourbusiness.com" autoComplete="off" /><small>Must be the address you verified in Brevo.</small></label>
           <label className="form-label">Sender name<input value={form.smtpFromName} onChange={update('smtpFromName')} placeholder="Your Business Name" /><small>What people see in their inbox.</small></label>
         </div>
-        <details><summary className="muted-copy">Send through my own mail server instead (needs a paid server plan)</summary>
-          <p className="muted-copy">Gmail / Outlook / Zoho login. This does not work on Render's free plan, which blocks mail-server connections. For Gmail: <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">turn on 2-Step Verification ↗</a>, then <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">create an App Password ↗</a>. Leave the Brevo key empty to use this.</p>
-          <div className="settings-grid">
-            <label className="form-label">App password<input type="password" value={form.smtpPass} onChange={update('smtpPass')} placeholder={settings.emailSending?.smtp?.passwordSet ? 'Leave blank to keep current password' : 'abcd efgh ijkl mnop'} autoComplete="new-password" /></label>
-            <label className="form-label">Mail server<input value={form.smtpHost} onChange={update('smtpHost')} placeholder="Filled in automatically for Gmail, Outlook, Yahoo, Zoho" /></label>
-            <label className="form-label">Port<input value={form.smtpPort} onChange={update('smtpPort')} placeholder="465 or 587" inputMode="numeric" /></label>
-          </div>
-        </details>
         {smtpNotice.text && <div className={`notice ${smtpNotice.type} settings-test-notice`}>{smtpNotice.text}</div>}
         <div className="button-row"><button type="button" className="secondary-btn" onClick={testSmtp} disabled={smtpTesting || busy}>{smtpTesting ? 'Sending test email...' : 'Test email account'}</button><small className="help-note">Saves your email account and sends one test email to {userEmail || 'your account email'}.</small></div>
       </section>

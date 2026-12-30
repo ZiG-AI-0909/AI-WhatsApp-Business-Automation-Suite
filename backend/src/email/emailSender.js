@@ -75,7 +75,10 @@ class EmailSender {
         // Render's free plan block SMTP ports, but never HTTPS.
         const brevoKey = pick(stored, KEYS.brevoKey);
         const brevoReady = !!(brevoKey && smtp.user);
-        const provider = brevoKey ? 'brevo' : 'smtp';
+        const explicitProvider = pick(stored, KEYS.provider).toLowerCase();
+        const provider = (explicitProvider === 'smtp' || explicitProvider === 'brevo')
+            ? explicitProvider
+            : (brevoKey ? 'brevo' : 'smtp');
         const ready = provider === 'brevo' ? brevoReady : smtpReady;
         return {
             provider,
@@ -168,8 +171,10 @@ class EmailSender {
 
     async verify(userId) {
         const stored = await loadStored(userId);
-        const brevoKey = pick(stored, KEYS.brevoKey);
-        if (brevoKey) {
+        const config = await this.getConfig(userId, stored);
+        if (config.provider === 'brevo') {
+            const brevoKey = pick(stored, KEYS.brevoKey);
+            if (!brevoKey) throw new Error('Add your Brevo API key, then save.');
             try { await this._brevoRequest('get', '/account', brevoKey); } catch (error) { throw classifyBrevoError(error); }
             if (!pick(stored, KEYS.user)) throw new Error('Add the email address you send from, then save.');
             return;
@@ -206,6 +211,8 @@ function classifyBrevoError(error) {
     } else if (status === 400 && /email|recipient|to/i.test(raw)) {
         message = 'This email address is not valid.';
         permanent = true;
+    } else if (status === 400 && error?.response?.data?.message) {
+        message = `Brevo rejected the email: ${error.response.data.message}`;
     } else if (!status) {
         message = 'Could not reach Brevo. Please try again in a minute.';
         fatal = true;
