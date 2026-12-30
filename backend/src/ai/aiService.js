@@ -18,7 +18,7 @@ class AIService {
     constructor() {
         this.apiKey = process.env.AI_API_KEY;
         this.baseURL = process.env.AI_BASE_URL || 'https://integrate.api.nvidia.com/v1';
-        this.model = process.env.AI_MODEL || 'deepseek-ai/deepseek-v4-flash-0731';
+        this.model = process.env.AI_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b';
         this.maxRetries = 3;
 
         if (!this.apiKey) {

@@ -15,7 +15,7 @@ function visionConfig() {
   return {
     key,
     baseURL: process.env.NVIDIA_BASE_URL || process.env.AI_BASE_URL || 'https://integrate.api.nvidia.com/v1',
-    model: process.env.NVIDIA_STRUCTURED_MODEL || 'meta/llama-3.2-11b-vision-instruct',
+    model: process.env.NVIDIA_STRUCTURED_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b',
   }
 }
 
